@@ -1,0 +1,70 @@
+{
+  "server": {
+    "port": 8080,
+    "max_connections": 100,
+    "thread_pool_size": 4
+  },
+  "game": {
+    "tick_rate": 20,
+    "max_players_per_room": 4,
+    "min_players_to_start": 2
+  },
+  "map": {
+    "default_width": 32,
+    "default_height": 32
+  },
+  "resources": {
+    "starting_food": 100,
+    "starting_stone": 50,
+    "max_food": 500,
+    "max_stone": 250
+  },
+  "units": {
+    "worker": {
+      "cost_food": 50,
+      "cost_stone": 0,
+      "health": 50,
+      "speed": 1.0
+    },
+    "warrior": {
+      "cost_food": 75,
+      "cost_stone": 25,
+      "health": 100,
+      "damage": 10,
+      "speed": 1.5
+    }
+  },
+  "buildings": {
+    "main_hall": {
+      "cost_food": 0,
+      "cost_stone": 100,
+      "health": 500,
+      "width": 3,
+      "height": 3,
+      "production_cooldown": 10
+    },
+    "wall": {
+      "cost_food": 0,
+      "cost_stone": 10,
+      "health": 200,
+      "width": 1,
+      "height": 1
+    },
+    "storage": {
+      "cost_food": 50,
+      "cost_stone": 50,
+      "health": 300,
+      "width": 2,
+      "height": 2,
+      "resource_bonus": 50
+    },
+    "barracks": {
+      "cost_food": 100,
+      "cost_stone": 100,
+      "health": 400,
+      "width": 2,
+      "height": 2,
+      "production_cooldown": 15
+    }
+  }
+}
