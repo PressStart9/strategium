@@ -55,6 +55,8 @@ set(SERVER_SOURCES
     src/game/game_manager.cpp
     src/network/session.cpp
     src/network/server.cpp
+    src/network/protocol.cpp
+    src/network/delta_state.cpp
 )
 
 set(SERVER_HEADERS
@@ -73,6 +75,8 @@ set(SERVER_HEADERS
     include/strategium/game/game_manager.h
     include/strategium/network/session.h
     include/strategium/network/server.h
+    include/strategium/network/protocol.h
+    include/strategium/network/delta_state.h
 )
 
 add_executable(${PROJECT_NAME} ${SERVER_SOURCES} ${SERVER_HEADERS})

@@ -6,6 +6,7 @@
 #include <rapidjson/document.h>
 #include "strategium/game/game_room.h"
 #include "strategium/core/command.h"
+#include "strategium/network/delta_state.h"
 
 namespace strategium {
 
@@ -28,6 +29,7 @@ public:
   int getRoomId() const { return room_id_; }
 
   void sendGameState(const GameState& state);
+  void sendDeltaState(const DeltaState& delta);
 
 private:
   void doRead();
@@ -47,6 +49,8 @@ private:
   int room_id_ = -1;
   int player_id_ = -1;
   bool stopped_ = false;
+  bool use_deltas_ = true;
+  ClientStateCache state_cache_;
   static constexpr size_t max_length = 4096;
   char read_buffer_[max_length];
 };

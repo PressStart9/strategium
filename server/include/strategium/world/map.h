@@ -22,6 +22,7 @@ public:
 
   bool loadFromFile(const std::string& filename);
   void generate(int width, int height);
+  void generate(int width, int height, bool with_resources);
 
   void setCell(int x, int y, const Cell& cell);
 

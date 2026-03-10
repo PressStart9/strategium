@@ -10,7 +10,7 @@
 namespace strategium {
 
 void World::initialize(int width, int height) {
-  map_.generate(width, height);
+  map_.generate(width, height, true);
 }
 
 void World::updateFogOfWar() {

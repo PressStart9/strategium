@@ -1,5 +1,6 @@
 #include "strategium/network/session.h"
 #include "strategium/network/server.h"
+#include "strategium/network/protocol.h"
 #include "strategium/game/game_manager.h"
 #include <boost/bind.hpp>
 #include <rapidjson/document.h>
@@ -125,12 +126,12 @@ void Session::handleRegister(const Document& doc) {
   StringBuffer buffer;
   Writer<StringBuffer> writer(buffer);
   response.Accept(writer);
-
   send(buffer.GetString());
 
   if (room->getPlayerCount() >= 2 && !room->isRunning()) {
-    room->setStateCallback([this, room_id](const GameState& state) {
-      sendGameState(state);
+    room->setEnableDeltas(true);
+    room->setDeltaCallback([this](const DeltaState& delta) {
+      sendDeltaState(delta);
     });
     room->start();
   }
@@ -162,6 +163,7 @@ void Session::handleCommand(const Document& doc) {
 std::unique_ptr<Command> Session::parseCommand(const std::string& type, const Document& doc) {
   std::unique_ptr<Command> command;
 
+  // JIT compiler expirience says that some if/else is much faster than any data structure (O(1) container)
   if (type == "move") {
     auto move_cmd = std::make_unique<MoveCommand>();
     if (doc.HasMember("unit_id") && doc["unit_id"].IsUint64()) {
@@ -238,65 +240,16 @@ std::unique_ptr<Command> Session::parseCommand(const std::string& type, const Do
 }
 
 void Session::sendError(const std::string& message) {
-  Document response;
-  response.SetObject();
-  auto& allocator = response.GetAllocator();
-
-  response.AddMember("type", "error", allocator);
-  response.AddMember("message", rapidjson::Value(message.c_str(), allocator), allocator);
-
-  StringBuffer buffer;
-  Writer<StringBuffer> writer(buffer);
-  response.Accept(writer);
-
-  send(buffer.GetString());
+  send(Protocol::createError(message));
 }
 
 void Session::sendCommandAck() {
-  Document response;
-  response.SetObject();
-  auto& allocator = response.GetAllocator();
-
-  response.AddMember("type", "command_ack", allocator);
-  response.AddMember("status", "accepted", allocator);
-
-  StringBuffer buffer;
-  Writer<StringBuffer> writer(buffer);
-  response.Accept(writer);
-
-  send(buffer.GetString());
+  send(Protocol::createCommandAck());
 }
 
 void Session::sendGameState(const GameState& state) {
-  Document response;
-  response.SetObject();
-  auto& allocator = response.GetAllocator();
-
-  response.AddMember("type", "game_state", allocator);
-  response.AddMember("tick", state.getTick(), allocator);
-
-  rapidjson::Value players(rapidjson::kArrayType);
-  for (const auto& player : state.getPlayers()) {
-    rapidjson::Value p(rapidjson::kObjectType);
-    p.AddMember("id", player.getId(), allocator);
-    p.AddMember("name", rapidjson::Value(player.getName().c_str(), allocator), allocator);
-    p.AddMember("color", player.getColor(), allocator);
-    p.AddMember("status", static_cast<int>(player.getStatus()), allocator);
-
-    rapidjson::Value resources(rapidjson::kObjectType);
-    resources.AddMember("food", player.getResources().food, allocator);
-    resources.AddMember("stone", player.getResources().stone, allocator);
-    p.AddMember("resources", resources, allocator);
-
-    players.PushBack(p, allocator);
-  }
-  response.AddMember("players", players, allocator);
-
-  StringBuffer buffer;
-  Writer<StringBuffer> writer(buffer);
-  response.Accept(writer);
-
-  send(buffer.GetString());
+  std::string json = Protocol::serializeGameState(state, player_id_);
+  send(json);
 }
 
 void Session::sendRoomJoined(int room_id) {
@@ -312,6 +265,27 @@ void Session::sendRoomJoined(int room_id) {
   response.Accept(writer);
 
   send(buffer.GetString());
+}
+
+void Session::sendDeltaState(const DeltaState& delta) {
+  if (stopped_) {
+    return;
+  }
+
+  state_cache_.setLastKnownTick(delta.getTick());
+
+  for (const auto& entity_delta : delta.getEntityDeltas()) {
+    if (entity_delta.delta_type == EntityDeltaType::Added) {
+      state_cache_.addEntity(entity_delta.id);
+    } else if (entity_delta.delta_type == EntityDeltaType::Removed) {
+      state_cache_.removeEntity(entity_delta.id);
+    } else if (entity_delta.delta_type == EntityDeltaType::Modified) {
+      state_cache_.updateEntity(entity_delta.id);
+    }
+  }
+
+  std::string json = Protocol::serializeDeltaState(delta, player_id_);
+  send(json);
 }
 
 }  // namespace strategium

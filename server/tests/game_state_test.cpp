@@ -192,11 +192,12 @@ TEST(GameRoomTest, RemoveNonExistentPlayer) {
 
 TEST(GameRoomTest, Start) {
   GameRoom room(1, 4);
+  room.setTestMode(true);
   Player player(1, "Player1", 0xFF0000);
   room.addPlayer(player);
-  
+
   room.start();
-  
+
   EXPECT_TRUE(room.isRunning());
   EXPECT_FALSE(room.isFinished());
   EXPECT_GT(room.getState().getWorld().getMap().getWidth(), 0);
@@ -204,25 +205,28 @@ TEST(GameRoomTest, Start) {
 
 TEST(GameRoomTest, Stop) {
   GameRoom room(1, 4);
+  room.setTestMode(true);
   room.start();
   room.stop();
-  
+
   EXPECT_FALSE(room.isRunning());
   EXPECT_TRUE(room.isFinished());
 }
 
 TEST(GameRoomTest, Tick) {
   GameRoom room(1, 4);
+  room.setTestMode(true);
   room.start();
-  
+
   int initial_tick = room.getState().getTick();
   room.tick();
-  
+
   EXPECT_EQ(room.getState().getTick(), initial_tick + 1);
 }
 
 TEST(GameRoomTest, MultipleTicks) {
   GameRoom room(1, 4);
+  room.setTestMode(true);
   Player player1(1, "Player1", 0xFF0000);
   Player player2(2, "Player2", 0x00FF00);
   room.addPlayer(player1);
@@ -238,26 +242,28 @@ TEST(GameRoomTest, MultipleTicks) {
 
 TEST(GameRoomTest, TickNotRunning) {
   GameRoom room(1, 4);
-  
+
   int initial_tick = room.getState().getTick();
   room.tick();
-  
+
   EXPECT_EQ(room.getState().getTick(), initial_tick);
 }
 
 TEST(GameRoomTest, PushCommand) {
   GameRoom room(1, 4);
+  room.setTestMode(true);
   room.start();
-  
+
   auto command = std::make_unique<MoveCommand>();
   command->setUnitId(1);
   command->setTarget(5, 5);
-  
+
   room.pushCommand(std::move(command));
 }
 
 TEST(GameRoomTest, VictoryConditionOnePlayer) {
   GameRoom room(1, 4);
+  room.setTestMode(true);
 
   Player player1(1, "Player1", 0xFF0000);
   room.addPlayer(player1);
@@ -270,6 +276,7 @@ TEST(GameRoomTest, VictoryConditionOnePlayer) {
 
 TEST(GameRoomTest, VictoryConditionOnePlayerWins) {
   GameRoom room(1, 4);
+  room.setTestMode(true);
 
   Player player1(1, "Player1", 0xFF0000);
   Player player2(2, "Player2", 0x00FF00);
@@ -288,25 +295,27 @@ TEST(GameRoomTest, VictoryConditionOnePlayerWins) {
 
 TEST(GameRoomTest, VictoryConditionNoPlayers) {
   GameRoom room(1, 4);
+  room.setTestMode(true);
   room.start();
-  
+
   room.tick();
-  
+
   EXPECT_TRUE(room.isFinished());
   EXPECT_FALSE(room.isRunning());
 }
 
 TEST(GameRoomTest, StateCallback) {
   GameRoom room(1, 4);
+  room.setTestMode(true);
   bool callback_called = false;
-  
+
   room.setStateCallback([&callback_called](const GameState&) {
     callback_called = true;
   });
-  
+
   room.start();
   room.tick();
-  
+
   EXPECT_TRUE(callback_called);
 }
 

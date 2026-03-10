@@ -7,8 +7,10 @@
 #include <atomic>
 #include <chrono>
 #include <functional>
+#include <unordered_map>
 #include "strategium/game/game_state.h"
 #include "strategium/core/command.h"
+#include "strategium/network/delta_state.h"
 
 namespace strategium {
 
@@ -17,6 +19,7 @@ public:
   static constexpr int kDefaultTickRate = 20;
 
   using StateCallback = std::function<void(const GameState&)>;
+  using DeltaCallback = std::function<void(const DeltaState&)>;
 
   GameRoom() = default;
   GameRoom(int id, int max_players);
@@ -40,23 +43,35 @@ public:
   GameState& getState() { return state_; }
 
   void setStateCallback(StateCallback callback) { state_callback_ = callback; }
+  void setDeltaCallback(DeltaCallback callback) { delta_callback_ = callback; }
   void setTickRate(int tick_rate) { tick_rate_ = tick_rate; }
+  void setTestMode(bool test_mode) { test_mode_ = test_mode; }
+  void setEnableDeltas(bool enable) { enable_deltas_ = enable; }
 
 private:
   void processCommands();
   void checkVictoryCondition();
   void gameLoop();
+  DeltaState generateDeltaState(const GameState& previous_state, const GameState& current_state);
+  void trackEntityChanges(DeltaState& delta, const GameState& previous_state, const GameState& current_state);
+  void trackPlayerChanges(DeltaState& delta, const GameState& previous_state, const GameState& current_state);
+  void trackCellChanges(DeltaState& delta, const GameState& previous_state, const GameState& current_state);
 
   int id_ = 0;
   int max_players_ = 4;
   int tick_rate_ = kDefaultTickRate;
   GameState state_;
+  GameState previous_state_;
   std::queue<std::unique_ptr<Command>> command_queue_;
   std::mutex mutex_;
   std::thread game_thread_;
   std::atomic<bool> is_running_{false};
   std::atomic<bool> is_finished_{false};
+  std::atomic<bool> test_mode_{false};
+  std::atomic<bool> enable_deltas_{true};
   StateCallback state_callback_;
+  DeltaCallback delta_callback_;
+  int first_tick_ = true;
 };
 
 }  // namespace strategium

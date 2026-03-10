@@ -87,6 +87,10 @@ bool Map::loadFromFile(const std::string& filename) {
 }
 
 void Map::generate(int width, int height) {
+  generate(width, height, false);
+}
+
+void Map::generate(int width, int height, bool with_resources) {
   width_ = width;
   height_ = height;
   cells_.resize(width_ * height_);
@@ -100,20 +104,22 @@ void Map::generate(int width, int height) {
     }
   }
 
-  int stone_deposits = (width_ * height_) / 20;
-  for (int i = 0; i < stone_deposits; ++i) {
-    int x = std::rand() % width_;
-    int y = std::rand() % height_;
-    
-    Cell& cell = getCell(x, y);
-    if (cell.getType() == CellType::Surface) {
-      cell.setType(CellType::Stone);
-      cell.setPassable(false);
-      cell.setDurability(200);
-      ResourceNode node;
-      node.type = ResourceType::Stone;
-      node.amount = 50 + (std::rand() % 100);
-      cell.setResourceNode(node);
+  if (with_resources) {
+    int stone_deposits = (width_ * height_) / 20;
+    for (int i = 0; i < stone_deposits; ++i) {
+      int x = std::rand() % width_;
+      int y = std::rand() % height_;
+      
+      Cell& cell = getCell(x, y);
+      if (cell.getType() == CellType::Surface) {
+        cell.setType(CellType::Stone);
+        cell.setPassable(false);
+        cell.setDurability(200);
+        ResourceNode node;
+        node.type = ResourceType::Stone;
+        node.amount = 50 + (std::rand() % 100);
+        cell.setResourceNode(node);
+      }
     }
   }
 }

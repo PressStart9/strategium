@@ -22,8 +22,7 @@ void signalHandler(int /*signal*/) {
 }
 
 int main() {
-  std::cout << "Strategium Server v0.1.0\n";
-  std::cout << "========================\n\n";
+  std::cout << "Strategium Server\n";
 
   std::signal(SIGINT, signalHandler);
   std::signal(SIGTERM, signalHandler);
@@ -34,9 +33,6 @@ int main() {
 
     short port = 8080;
     Server server(io_context, port);
-
-    std::cout << "Server listening on port " << port << "\n";
-    std::cout << "Press Ctrl+C to stop\n\n";
 
     server.start();
 
