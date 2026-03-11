@@ -57,14 +57,29 @@ void GameRoom::stop() {
 }
 
 void GameRoom::gameLoop() {
-  auto tick_duration = std::chrono::microseconds(1000000 / tick_rate_);
-  auto next_tick = std::chrono::steady_clock::now();
+  using namespace std::chrono;
+  using namespace std::this_thread;
+
+  const auto tick_duration = microseconds(1000000 / tick_rate_);
+  auto previous_time = steady_clock::now();
+  auto accumulator = microseconds(0);
 
   while (is_running_) {
-    tick();
+    auto current_time = steady_clock::now();
+    auto frame_time = duration_cast<microseconds>(current_time - previous_time);
+    previous_time = current_time;
 
-    next_tick += tick_duration;
-    std::this_thread::sleep_until(next_tick);
+    accumulator += frame_time;
+
+    while (accumulator >= tick_duration) {
+      tick();
+      accumulator -= tick_duration;
+    }
+
+    auto sleep_time = tick_duration - accumulator;
+    if (sleep_time > milliseconds(1)) {
+      sleep_for(sleep_time - milliseconds(1));
+    }
   }
 }
 

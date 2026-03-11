@@ -412,7 +412,6 @@ std::string Protocol::serializeDeltaState(const DeltaState& delta, int player_id
   doc.AddMember("tick", delta.getTick(), allocator);
   doc.AddMember("is_full_snapshot", delta.is_full_snapshot, allocator);
 
-  // Entity deltas
   Value entity_deltas(kArrayType);
   for (const auto& entity_delta : delta.getEntityDeltas()) {
     Value e(kObjectType);
@@ -442,7 +441,6 @@ std::string Protocol::serializeDeltaState(const DeltaState& delta, int player_id
         e.AddMember("complete", entity_delta.complete, allocator);
       }
 
-      // Change flags for modifications
       if (entity_delta.delta_type == EntityDeltaType::Modified) {
         e.AddMember("position_changed", entity_delta.position_changed, allocator);
         e.AddMember("health_changed", entity_delta.health_changed, allocator);
@@ -455,7 +453,6 @@ std::string Protocol::serializeDeltaState(const DeltaState& delta, int player_id
   }
   doc.AddMember("entity_deltas", entity_deltas, allocator);
 
-  // Player deltas
   Value player_deltas(kArrayType);
   for (const auto& player_delta : delta.getPlayerDeltas()) {
     Value p(kObjectType);
@@ -485,7 +482,6 @@ std::string Protocol::serializeDeltaState(const DeltaState& delta, int player_id
   }
   doc.AddMember("player_deltas", player_deltas, allocator);
 
-  // Cell deltas
   Value cell_deltas(kArrayType);
   for (const auto& cell_delta : delta.getCellDeltas()) {
     Value c(kObjectType);
@@ -504,7 +500,6 @@ std::string Protocol::serializeDeltaState(const DeltaState& delta, int player_id
   }
   doc.AddMember("cell_deltas", cell_deltas, allocator);
 
-  // Fog deltas
   Value fog_deltas(kArrayType);
   for (const auto& fog_delta : delta.getFogDeltas()) {
     Value f(kObjectType);
@@ -515,7 +510,6 @@ std::string Protocol::serializeDeltaState(const DeltaState& delta, int player_id
   }
   doc.AddMember("fog_deltas", fog_deltas, allocator);
 
-  // Summary for quick checks
   Value summary(kObjectType);
   summary.AddMember("entities_added", delta.entities_added, allocator);
   summary.AddMember("entities_modified", delta.entities_modified, allocator);

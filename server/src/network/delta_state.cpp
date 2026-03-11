@@ -15,7 +15,6 @@ void ClientStateCache::removeEntity(uint64_t id) {
 }
 
 void ClientStateCache::updateEntity(uint64_t id) {
-  // Entity already exists, just mark as known
   known_entities_[id] = true;
 }
 
