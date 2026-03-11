@@ -2,6 +2,13 @@
 #include "strategium/network/server.h"
 #include "strategium/network/protocol.h"
 #include "strategium/game/game_manager.h"
+#include "strategium/commands/move_command.h"
+#include "strategium/commands/attack_command.h"
+#include "strategium/commands/build_command.h"
+#include "strategium/commands/produce_command.h"
+#include "strategium/commands/cancel_command.h"
+#include "strategium/commands/gather_command.h"
+#include "strategium/commands/dig_command.h"
 #include <boost/bind.hpp>
 #include <rapidjson/document.h>
 #include <rapidjson/writer.h>

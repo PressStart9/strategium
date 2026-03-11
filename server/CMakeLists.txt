@@ -49,7 +49,13 @@ set(SERVER_SOURCES
     src/world/pathfinding.cpp
     src/core/entity.cpp
     src/core/player.cpp
-    src/core/command.cpp
+    src/commands/move_command.cpp
+    src/commands/attack_command.cpp
+    src/commands/build_command.cpp
+    src/commands/produce_command.cpp
+    src/commands/cancel_command.cpp
+    src/commands/gather_command.cpp
+    src/commands/dig_command.cpp
     src/game/game_state.cpp
     src/game/game_room.cpp
     src/game/game_manager.cpp
@@ -64,6 +70,14 @@ set(SERVER_HEADERS
     include/strategium/core/player.h
     include/strategium/core/command.h
     include/strategium/core/types.h
+    include/strategium/commands/commands.h
+    include/strategium/commands/move_command.h
+    include/strategium/commands/attack_command.h
+    include/strategium/commands/build_command.h
+    include/strategium/commands/produce_command.h
+    include/strategium/commands/cancel_command.h
+    include/strategium/commands/gather_command.h
+    include/strategium/commands/dig_command.h
     include/strategium/world/cell.h
     include/strategium/world/map.h
     include/strategium/world/world.h
@@ -126,7 +140,13 @@ add_executable(${PROJECT_NAME}_tests
     src/world/pathfinding.cpp
     src/core/entity.cpp
     src/core/player.cpp
-    src/core/command.cpp
+    src/commands/move_command.cpp
+    src/commands/attack_command.cpp
+    src/commands/build_command.cpp
+    src/commands/produce_command.cpp
+    src/commands/cancel_command.cpp
+    src/commands/gather_command.cpp
+    src/commands/dig_command.cpp
     src/game/game_state.cpp
     src/game/game_room.cpp
 )

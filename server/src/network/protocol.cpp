@@ -1,6 +1,6 @@
 #include "strategium/network/protocol.h"
 #include "strategium/game/game_state.h"
-#include "strategium/core/command.h"
+#include "strategium/commands/commands.h"
 #include "strategium/network/delta_state.h"
 #include "strategium/world/unit.h"
 #include "strategium/world/building.h"
