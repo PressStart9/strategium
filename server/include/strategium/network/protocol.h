@@ -46,8 +46,10 @@ public:
   static std::string createError(const std::string& message);
   static std::string createCommandAck();
 
-  // Command parsing
+  // Command serialization/parsing
+  static std::string serializeCommand(const Command& command);
   static std::unique_ptr<Command> parseCommand(const std::string& json);
+  static std::unique_ptr<Command> parseCommand(const rapidjson::Document& doc);
 
 private:
   static void addPlayerToJson(rapidjson::Value& players, const Player& player, rapidjson::Document::AllocatorType& allocator);

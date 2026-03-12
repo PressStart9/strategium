@@ -165,5 +165,47 @@ target_link_libraries(${PROJECT_NAME}_tests
         boost_bind
 )
 
+add_executable(${PROJECT_NAME}_integration_tests
+    tests/integration/component_integration_test.cpp
+    tests/integration/subsystem_integration_test.cpp
+    tests/integration/end_to_end_test.cpp
+    src/world/map.cpp
+    src/world/cell.cpp
+    src/world/world.cpp
+    src/world/unit.cpp
+    src/world/building.cpp
+    src/world/pathfinding.cpp
+    src/core/entity.cpp
+    src/core/player.cpp
+    src/commands/move_command.cpp
+    src/commands/attack_command.cpp
+    src/commands/build_command.cpp
+    src/commands/produce_command.cpp
+    src/commands/cancel_command.cpp
+    src/commands/gather_command.cpp
+    src/commands/dig_command.cpp
+    src/game/game_state.cpp
+    src/game/game_room.cpp
+    src/game/game_manager.cpp
+    src/network/protocol.cpp
+    src/network/delta_state.cpp
+)
+
+target_include_directories(${PROJECT_NAME}_integration_tests
+    PRIVATE
+        $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
+        ${rapidjson_SOURCE_DIR}/include
+        tests/integration
+)
+
+target_link_libraries(${PROJECT_NAME}_integration_tests
+    PRIVATE
+        gtest_main
+        boost_headers
+        boost_asio
+        boost_bind
+)
+
 include(GoogleTest)
 gtest_discover_tests(${PROJECT_NAME}_tests)
+gtest_discover_tests(${PROJECT_NAME}_integration_tests)

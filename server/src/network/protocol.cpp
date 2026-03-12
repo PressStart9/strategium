@@ -10,6 +10,56 @@ namespace strategium {
 
 using namespace rapidjson;
 
+std::string Protocol::serializeCommand(const Command& command) {
+  Document doc;
+  doc.SetObject();
+  auto& allocator = doc.GetAllocator();
+
+  doc.AddMember("id", static_cast<uint64_t>(command.getId()), allocator);
+  doc.AddMember("player_id", command.getPlayerId(), allocator);
+  doc.AddMember("tick", command.getTick(), allocator);
+
+  const auto* move_cmd = dynamic_cast<const MoveCommand*>(&command);
+  if (move_cmd) {
+    doc.AddMember("command", "move", allocator);
+    doc.AddMember("unit_id", static_cast<uint64_t>(move_cmd->getUnitId()), allocator);
+    doc.AddMember("x", move_cmd->getTargetX(), allocator);
+    doc.AddMember("y", move_cmd->getTargetY(), allocator);
+  } else if (const auto* attack_cmd = dynamic_cast<const AttackCommand*>(&command)) {
+    doc.AddMember("command", "attack", allocator);
+    doc.AddMember("attacker_id", static_cast<uint64_t>(attack_cmd->getAttackerId()), allocator);
+    doc.AddMember("target_id", static_cast<uint64_t>(attack_cmd->getTargetId()), allocator);
+  } else if (const auto* build_cmd = dynamic_cast<const BuildCommand*>(&command)) {
+    doc.AddMember("command", "build", allocator);
+    doc.AddMember("builder_id", static_cast<uint64_t>(build_cmd->getBuilderId()), allocator);
+    doc.AddMember("building_type", static_cast<int>(build_cmd->getBuildingType()), allocator);
+    doc.AddMember("x", build_cmd->getBuildX(), allocator);
+    doc.AddMember("y", build_cmd->getBuildY(), allocator);
+  } else if (const auto* produce_cmd = dynamic_cast<const ProduceCommand*>(&command)) {
+    doc.AddMember("command", "produce", allocator);
+    doc.AddMember("building_id", static_cast<uint64_t>(produce_cmd->getBuildingId()), allocator);
+    doc.AddMember("unit_type", static_cast<int>(produce_cmd->getUnitType()), allocator);
+  } else if (const auto* cancel_cmd = dynamic_cast<const CancelCommand*>(&command)) {
+    doc.AddMember("command", "cancel", allocator);
+    doc.AddMember("command_id", static_cast<uint64_t>(cancel_cmd->getCommandIdToCancel()), allocator);
+  } else if (const auto* gather_cmd = dynamic_cast<const GatherCommand*>(&command)) {
+    doc.AddMember("command", "gather", allocator);
+    doc.AddMember("worker_id", static_cast<uint64_t>(gather_cmd->getWorkerId()), allocator);
+    doc.AddMember("x", gather_cmd->getTargetX(), allocator);
+    doc.AddMember("y", gather_cmd->getTargetY(), allocator);
+  } else if (const auto* dig_cmd = dynamic_cast<const DigCommand*>(&command)) {
+    doc.AddMember("command", "dig", allocator);
+    doc.AddMember("worker_id", static_cast<uint64_t>(dig_cmd->getWorkerId()), allocator);
+    doc.AddMember("x", dig_cmd->getTargetX(), allocator);
+    doc.AddMember("y", dig_cmd->getTargetY(), allocator);
+  }
+
+  StringBuffer buffer;
+  Writer<StringBuffer> writer(buffer);
+  doc.Accept(writer);
+  return buffer.GetString();
+}
+
 std::string Protocol::serializeGameState(const GameState& state, int player_id) {
   Document doc;
   doc.SetObject();
@@ -243,14 +293,7 @@ std::string Protocol::createCommandAck() {
   return createResponse("command_ack", "accepted");
 }
 
-std::unique_ptr<Command> Protocol::parseCommand(const std::string& json) {
-  Document doc;
-  doc.Parse(json.c_str());
-
-  if (doc.HasParseError() || !doc.IsObject()) {
-    return nullptr;
-  }
-
+std::unique_ptr<Command> Protocol::parseCommand(const rapidjson::Document& doc) {
   if (!doc.HasMember("command") || !doc["command"].IsString()) {
     return nullptr;
   }
@@ -331,6 +374,17 @@ std::unique_ptr<Command> Protocol::parseCommand(const std::string& json) {
   }
 
   return command;
+}
+
+std::unique_ptr<Command> Protocol::parseCommand(const std::string& json) {
+  Document doc;
+  doc.Parse(json.c_str());
+
+  if (doc.HasParseError() || !doc.IsObject()) {
+    return nullptr;
+  }
+
+  return parseCommand(doc);
 }
 
 void Protocol::addPlayerToJson(rapidjson::Value& players, const Player& player, rapidjson::Document::AllocatorType& allocator) {
