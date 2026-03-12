@@ -169,6 +169,7 @@ add_executable(${PROJECT_NAME}_integration_tests
     tests/integration/component_integration_test.cpp
     tests/integration/subsystem_integration_test.cpp
     tests/integration/end_to_end_test.cpp
+    tests/integration/network_protocol_test.cpp
     src/world/map.cpp
     src/world/cell.cpp
     src/world/world.cpp
