@@ -1,6 +1,7 @@
 #include <gtest/gtest.h>
 #include "strategium/game/game_state.h"
 #include "strategium/game/game_room.h"
+#include "strategium/commands/move_command.h"
 
 using namespace strategium;
 

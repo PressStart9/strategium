@@ -12,114 +12,69 @@ TEST(CellTest, DefaultConstructor) {
   EXPECT_EQ(cell.getObjectId(), 0);
 }
 
-TEST(CellTest, SetType) {
-  Cell cell;
-  cell.setType(CellType::Wall);
-  EXPECT_EQ(cell.getType(), CellType::Wall);
+TEST(CellTest, CellTypesConfiguration) {
+  Cell wall;
+  wall.setType(CellType::Wall);
+  wall.setPassable(false);
+  wall.setDurability(100);
+  EXPECT_EQ(wall.getType(), CellType::Wall);
+  EXPECT_FALSE(wall.isPassable());
+  EXPECT_EQ(wall.getDurability(), 100);
+
+  Cell stone;
+  stone.setType(CellType::Stone);
+  stone.setPassable(false);
+  stone.setDurability(200);
+  EXPECT_EQ(stone.getType(), CellType::Stone);
+  EXPECT_FALSE(stone.isPassable());
+  EXPECT_EQ(stone.getDurability(), 200);
+
+  Cell water;
+  water.setType(CellType::Water);
+  water.setPassable(false);
+  EXPECT_EQ(water.getType(), CellType::Water);
+  EXPECT_FALSE(water.isPassable());
+
+  Cell surface;
+  surface.setType(CellType::Surface);
+  surface.setPassable(true);
+  EXPECT_EQ(surface.getType(), CellType::Surface);
+  EXPECT_TRUE(surface.isPassable());
+
+  Cell building;
+  building.setType(CellType::Building);
+  building.setPassable(false);
+  building.setObjectId(100);
+  EXPECT_EQ(building.getType(), CellType::Building);
+  EXPECT_FALSE(building.isPassable());
+  EXPECT_TRUE(building.hasObject());
+  EXPECT_EQ(building.getObjectId(), 100);
 }
 
-TEST(CellTest, SetPassable) {
+TEST(CellTest, ObjectManagement) {
   Cell cell;
-  cell.setPassable(false);
-  EXPECT_FALSE(cell.isPassable());
-}
-
-TEST(CellTest, SetDurability) {
-  Cell cell;
-  cell.setDurability(100);
-  EXPECT_EQ(cell.getDurability(), 100);
-}
-
-TEST(CellTest, SetObject) {
-  Cell cell;
+  
   cell.setObjectId(42);
   EXPECT_TRUE(cell.hasObject());
   EXPECT_EQ(cell.getObjectId(), 42);
-}
 
-TEST(CellTest, ClearObject) {
-  Cell cell;
-  cell.setObjectId(42);
+  cell.setObjectId(100);
+  EXPECT_EQ(cell.getObjectId(), 100);
+
   cell.clearObject();
   EXPECT_FALSE(cell.hasObject());
   EXPECT_EQ(cell.getObjectId(), 0);
 }
 
-TEST(CellTest, WallCell) {
+TEST(CellTest, DurabilityEdgeCases) {
   Cell cell;
-  cell.setType(CellType::Wall);
-  cell.setPassable(false);
-  cell.setDurability(100);
   
-  EXPECT_EQ(cell.getType(), CellType::Wall);
-  EXPECT_FALSE(cell.isPassable());
-  EXPECT_EQ(cell.getDurability(), 100);
-}
-
-TEST(CellTest, StoneCell) {
-  Cell cell;
-  cell.setType(CellType::Stone);
-  cell.setPassable(false);
-  cell.setDurability(200);
-  
-  EXPECT_EQ(cell.getType(), CellType::Stone);
-  EXPECT_FALSE(cell.isPassable());
-  EXPECT_EQ(cell.getDurability(), 200);
-}
-
-TEST(CellTest, WaterCell) {
-  Cell cell;
-  cell.setType(CellType::Water);
-  cell.setPassable(false);
-  
-  EXPECT_EQ(cell.getType(), CellType::Water);
-  EXPECT_FALSE(cell.isPassable());
-}
-
-TEST(CellTest, SurfaceCell) {
-  Cell cell;
-  cell.setType(CellType::Surface);
-  cell.setPassable(true);
-  
-  EXPECT_EQ(cell.getType(), CellType::Surface);
-  EXPECT_TRUE(cell.isPassable());
-}
-
-TEST(CellTest, BuildingCell) {
-  Cell cell;
-  cell.setType(CellType::Building);
-  cell.setPassable(false);
-  cell.setObjectId(100);
-  
-  EXPECT_EQ(cell.getType(), CellType::Building);
-  EXPECT_FALSE(cell.isPassable());
-  EXPECT_TRUE(cell.hasObject());
-  EXPECT_EQ(cell.getObjectId(), 100);
-}
-
-TEST(CellTest, OverwriteObject) {
-  Cell cell;
-  cell.setObjectId(1);
-  EXPECT_EQ(cell.getObjectId(), 1);
-  
-  cell.setObjectId(2);
-  EXPECT_EQ(cell.getObjectId(), 2);
-}
-
-TEST(CellTest, ZeroDurability) {
-  Cell cell;
   cell.setDurability(0);
   EXPECT_EQ(cell.getDurability(), 0);
-}
 
-TEST(CellTest, NegativeDurability) {
-  Cell cell;
   cell.setDurability(-10);
   EXPECT_EQ(cell.getDurability(), -10);
-}
 
-TEST(CellTest, MaxIntDurability) {
-  Cell cell;
   cell.setDurability(2147483647);
   EXPECT_EQ(cell.getDurability(), 2147483647);
 }
