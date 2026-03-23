@@ -110,6 +110,10 @@ target_link_libraries(${PROJECT_NAME}
         boost_bind
 )
 
+if(WIN32)
+    target_link_libraries(${PROJECT_NAME} PRIVATE ws2_32 mswsock)
+endif()
+
 if(MSVC)
     target_compile_options(${PROJECT_NAME} PRIVATE /W4)
 else()
@@ -169,6 +173,10 @@ target_link_libraries(${PROJECT_NAME}_tests
         boost_bind
 )
 
+if(WIN32)
+    target_link_libraries(${PROJECT_NAME}_tests PRIVATE ws2_32 mswsock)
+endif()
+
 if(MSVC)
     target_compile_options(${PROJECT_NAME}_tests PRIVATE /W4)
 else()
@@ -180,6 +188,7 @@ add_executable(${PROJECT_NAME}_integration_tests
     tests/integration/subsystem_integration_test.cpp
     tests/integration/end_to_end_test.cpp
     tests/integration/network_protocol_test.cpp
+    tests/integration/network_server_test.cpp
     src/world/map.cpp
     src/world/cell.cpp
     src/world/world.cpp
@@ -198,6 +207,8 @@ add_executable(${PROJECT_NAME}_integration_tests
     src/game/game_state.cpp
     src/game/game_room.cpp
     src/game/game_manager.cpp
+    src/network/server.cpp
+    src/network/session.cpp
     src/network/protocol.cpp
     src/network/delta_state.cpp
 )
@@ -216,6 +227,10 @@ target_link_libraries(${PROJECT_NAME}_integration_tests
         boost_asio
         boost_bind
 )
+
+if(WIN32)
+    target_link_libraries(${PROJECT_NAME}_integration_tests PRIVATE ws2_32 mswsock)
+endif()
 
 if(MSVC)
     target_compile_options(${PROJECT_NAME}_integration_tests PRIVATE /W4)

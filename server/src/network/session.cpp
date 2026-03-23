@@ -105,8 +105,7 @@ void Session::handleMessage(const std::string& data) {
   } else {
     sendError("Unknown message type: " + type);
   }
-  
-  // Сброс счётчика после успешной обработки сообщения
+
   bytes_received_ = 0;
 }
 
@@ -123,7 +122,6 @@ void Session::handleRegister(const Document& doc) {
     room_id = doc["room_id"].GetInt();
   }
 
-  // Генерация уникального player_id через сервер
   player_id_ = server_.generatePlayerId();
   room_id_ = room_id;
 
