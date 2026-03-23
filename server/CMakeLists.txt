@@ -110,7 +110,11 @@ target_link_libraries(${PROJECT_NAME}
         boost_bind
 )
 
-target_compile_options(${PROJECT_NAME} PRIVATE /W4)
+if(MSVC)
+    target_compile_options(${PROJECT_NAME} PRIVATE /W4)
+else()
+    target_compile_options(${PROJECT_NAME} PRIVATE -Wall -Wextra -Wpedantic)
+endif()
 
 configure_file(
     ${CMAKE_CURRENT_SOURCE_DIR}/config/game_config.json
@@ -165,6 +169,12 @@ target_link_libraries(${PROJECT_NAME}_tests
         boost_bind
 )
 
+if(MSVC)
+    target_compile_options(${PROJECT_NAME}_tests PRIVATE /W4)
+else()
+    target_compile_options(${PROJECT_NAME}_tests PRIVATE -Wall -Wextra -Wpedantic)
+endif()
+
 add_executable(${PROJECT_NAME}_integration_tests
     tests/integration/component_integration_test.cpp
     tests/integration/subsystem_integration_test.cpp
@@ -206,6 +216,12 @@ target_link_libraries(${PROJECT_NAME}_integration_tests
         boost_asio
         boost_bind
 )
+
+if(MSVC)
+    target_compile_options(${PROJECT_NAME}_integration_tests PRIVATE /W4)
+else()
+    target_compile_options(${PROJECT_NAME}_integration_tests PRIVATE -Wall -Wextra -Wpedantic)
+endif()
 
 include(GoogleTest)
 gtest_discover_tests(${PROJECT_NAME}_tests)

@@ -52,7 +52,11 @@ private:
   bool use_deltas_ = true;
   ClientStateCache state_cache_;
   static constexpr size_t max_length = 4096;
+  static constexpr size_t max_message_size = 65536;  // 64 KB max message size
   char read_buffer_[max_length];
+  size_t bytes_received_ = 0;
+  
+  void checkMessageSize(size_t additional_bytes);
 };
 
 }  // namespace strategium

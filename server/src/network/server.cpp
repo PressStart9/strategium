@@ -2,11 +2,12 @@
 #include "strategium/network/session.h"
 #include <boost/bind.hpp>
 #include <iostream>
+#include <vector>
 
 namespace strategium {
 
 Server::Server(boost::asio::io_context& io_context, short port)
-    : socket_(io_context), 
+    : socket_(io_context),
       acceptor_(io_context, boost::asio::ip::tcp::endpoint(boost::asio::ip::tcp::v4(), port)),
       io_context_(io_context),
       port_(port) {
@@ -18,10 +19,19 @@ void Server::start() {
   std::cout << "Server started on port " << port_ << "\n";
 }
 
+int Server::generatePlayerId() {
+  std::lock_guard<std::mutex> lock(mutex_);
+  int id = next_player_id_++;
+  if (next_player_id_ < 0) {
+    next_player_id_ = 1;
+  }
+  return id;
+}
+
 void Server::stop() {
   running_ = false;
   acceptor_.close();
-  
+
   std::lock_guard<std::mutex> lock(mutex_);
   for (auto& [id, session] : sessions_) {
     session->stop();
@@ -40,12 +50,12 @@ void Server::addSession(std::shared_ptr<Session> session) {
 
 void Server::removeSession(int player_id) {
   std::lock_guard<std::mutex> lock(mutex_);
-  
+
   auto it = sessions_.find(player_id);
   if (it != sessions_.end()) {
     int room_id = it->second->getRoomId();
     sessions_.erase(it);
-    
+
     if (room_id >= 0) {
       auto room_it = room_sessions_.find(room_id);
       if (room_it != room_sessions_.end()) {
@@ -69,34 +79,50 @@ Session* Server::getSession(int player_id) {
 }
 
 void Server::broadcastState(const GameState& state, int room_id) {
-  std::lock_guard<std::mutex> lock(mutex_);
+  std::vector<std::shared_ptr<Session>> sessions_to_send;
   
-  auto room_it = room_sessions_.find(room_id);
-  if (room_it == room_sessions_.end()) {
-    return;
+  {
+    std::lock_guard<std::mutex> lock(mutex_);
+
+    auto room_it = room_sessions_.find(room_id);
+    if (room_it == room_sessions_.end()) {
+      return;
+    }
+
+    for (int player_id : room_it->second) {
+      auto session_it = sessions_.find(player_id);
+      if (session_it != sessions_.end()) {
+        sessions_to_send.push_back(session_it->second);
+      }
+    }
   }
 
-  for (int player_id : room_it->second) {
-    auto session_it = sessions_.find(player_id);
-    if (session_it != sessions_.end()) {
-      session_it->second->sendGameState(state);
-    }
+  for (auto& session : sessions_to_send) {
+    session->sendGameState(state);
   }
 }
 
 void Server::broadcastToRoom(const std::string& data, int room_id) {
-  std::lock_guard<std::mutex> lock(mutex_);
+  std::vector<std::shared_ptr<Session>> sessions_to_send;
   
-  auto room_it = room_sessions_.find(room_id);
-  if (room_it == room_sessions_.end()) {
-    return;
+  {
+    std::lock_guard<std::mutex> lock(mutex_);
+
+    auto room_it = room_sessions_.find(room_id);
+    if (room_it == room_sessions_.end()) {
+      return;
+    }
+
+    for (int player_id : room_it->second) {
+      auto session_it = sessions_.find(player_id);
+      if (session_it != sessions_.end()) {
+        sessions_to_send.push_back(session_it->second);
+      }
+    }
   }
 
-  for (int player_id : room_it->second) {
-    auto session_it = sessions_.find(player_id);
-    if (session_it != sessions_.end()) {
-      session_it->second->send(data);
-    }
+  for (auto& session : sessions_to_send) {
+    session->send(data);
   }
 }
 
@@ -111,8 +137,15 @@ void Server::doAccept() {
         if (!ec) {
           auto session = std::make_shared<Session>(std::move(socket_), *this);
           session->start();
+        } else {
+          if (running_) {
+            std::cerr << "Accept error: " << ec.message() << "\n";
+          }
         }
-        doAccept();
+        
+        if (running_) {
+          doAccept();
+        }
       });
 }
 

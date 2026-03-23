@@ -28,6 +28,8 @@ public:
   void broadcastToRoom(const std::string& data, int room_id);
 
   boost::asio::io_context& getIoContext() { return io_context_; }
+  
+  int generatePlayerId();
 
 private:
   void doAccept();
@@ -42,6 +44,7 @@ private:
 
   short port_;
   bool running_ = false;
+  int next_player_id_ = 1;
 };
 
 }  // namespace strategium

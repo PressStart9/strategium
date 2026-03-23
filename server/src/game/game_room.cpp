@@ -86,9 +86,14 @@ void GameRoom::tick() {
   }
 
   DeltaState delta;
+  bool has_state_callback = false;
+  bool has_delta_callback = false;
 
   {
     std::lock_guard<std::mutex> lock(mutex_);
+    
+    has_state_callback = static_cast<bool>(state_callback_);
+    has_delta_callback = static_cast<bool>(delta_callback_);
 
     if (enable_deltas_ && !first_tick_) {
       previous_state_ = state_;
@@ -111,11 +116,11 @@ void GameRoom::tick() {
     delta.setTick(state_.getTick());
   }
 
-  if (state_callback_) {
+  if (has_state_callback && state_callback_) {
     state_callback_(state_);
   }
 
-  if (delta_callback_ && !delta.isEmpty()) {
+  if (has_delta_callback && delta_callback_ && !delta.isEmpty()) {
     delta_callback_(delta);
   }
 }

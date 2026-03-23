@@ -20,7 +20,7 @@ namespace strategium {
 using namespace rapidjson;
 
 Session::Session(boost::asio::ip::tcp::socket socket, Server& server)
-    : socket_(std::move(socket)), server_(server) {}
+    : socket_(std::move(socket)), server_(server), bytes_received_(0) {}
 
 void Session::start() {
   doRead();
@@ -31,7 +31,7 @@ void Session::stop() {
     return;
   }
   stopped_ = true;
-  
+
   boost::system::error_code ec;
   socket_.shutdown(boost::asio::ip::tcp::socket::shutdown_both, ec);
   socket_.close(ec);
@@ -44,14 +44,26 @@ void Session::send(const std::string& data) {
   doWrite(data);
 }
 
+void Session::checkMessageSize(size_t additional_bytes) {
+  if (bytes_received_ + additional_bytes > max_message_size) {
+    sendError("Message size exceeds maximum allowed size");
+    stop();
+    server_.removeSession(player_id_);
+  }
+}
+
 void Session::doRead() {
   auto self = shared_from_this();
   socket_.async_read_some(
       boost::asio::buffer(read_buffer_, max_length),
       [this, self](boost::system::error_code ec, std::size_t length) {
         if (!ec && !stopped_) {
-          handleMessage(std::string(read_buffer_, length));
-          doRead();
+          checkMessageSize(length);
+          if (!stopped_) {
+            bytes_received_ += length;
+            handleMessage(std::string(read_buffer_, length));
+            doRead();
+          }
         } else if (ec) {
           server_.removeSession(player_id_);
         }
@@ -62,7 +74,11 @@ void Session::doWrite(const std::string& data) {
   auto self = shared_from_this();
   boost::asio::async_write(
       socket_, boost::asio::buffer(data),
-      [this, self](boost::system::error_code /*ec*/, std::size_t /*length*/) {
+      [this, self](boost::system::error_code ec, std::size_t /*length*/) {
+        if (ec) {
+          stop();
+          server_.removeSession(player_id_);
+        }
       });
 }
 
@@ -89,6 +105,9 @@ void Session::handleMessage(const std::string& data) {
   } else {
     sendError("Unknown message type: " + type);
   }
+  
+  // Сброс счётчика после успешной обработки сообщения
+  bytes_received_ = 0;
 }
 
 void Session::handleRegister(const Document& doc) {
@@ -104,7 +123,8 @@ void Session::handleRegister(const Document& doc) {
     room_id = doc["room_id"].GetInt();
   }
 
-  player_id_ = static_cast<int>(std::hash<std::string>{}(name) % 1000);
+  // Генерация уникального player_id через сервер
+  player_id_ = server_.generatePlayerId();
   room_id_ = room_id;
 
   GameRoom* room = GameManager::instance().getOrCreateRoom(room_id);
