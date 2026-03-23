@@ -76,10 +76,7 @@ void GameRoom::gameLoop() {
       accumulator -= tick_duration;
     }
 
-    auto sleep_time = tick_duration - accumulator;
-    if (sleep_time > milliseconds(1)) {
-      sleep_for(sleep_time - milliseconds(1));
-    }
+    yield();
   }
 }
 
