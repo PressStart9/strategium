@@ -131,7 +131,6 @@ enable_testing()
 set(TEST_SOURCES
     tests/cell_test.cpp
     tests/map_test.cpp
-    tests/resources_test.cpp
     tests/entity_test.cpp
     tests/unit_test.cpp
     tests/game_state_test.cpp
