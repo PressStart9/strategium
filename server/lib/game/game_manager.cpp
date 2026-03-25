@@ -98,7 +98,7 @@ int GameManager::getRoomCount() const {
 }
 
 int GameManager::generateRoomId() {
-  return next_room_id_++;
+  return next_room_id_.fetch_add(1, std::memory_order_relaxed);
 }
 
 }  // namespace strategium

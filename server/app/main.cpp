@@ -15,7 +15,7 @@ namespace {
 }
 
 void signalHandler(int /*signal*/) {
-  g_running = false;
+  g_running.store(false, std::memory_order_relaxed);
   if (g_io_context) {
     g_io_context->stop();
   }
@@ -60,6 +60,10 @@ int main() {
   } catch (const std::exception& e) {
     std::cerr << "Server error: " << e.what() << "\n";
     return 1;
+  }
+
+  while (g_running.load(std::memory_order_relaxed)) {
+    std::this_thread::sleep_for(std::chrono::milliseconds(100));
   }
 
   std::cout << "\nServer stopped\n";

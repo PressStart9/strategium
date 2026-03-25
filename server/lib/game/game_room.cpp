@@ -31,25 +31,25 @@ void GameRoom::pushCommand(std::unique_ptr<Command> command) {
 
 void GameRoom::start() {
   std::lock_guard<std::mutex> lock(mutex_);
-  if (is_running_) {
+  if (is_running_.load(std::memory_order_acquire)) {
     return;
   }
 
-  is_running_ = true;
-  is_finished_ = false;
-  
+  is_running_.store(true, std::memory_order_release);
+  is_finished_.store(false, std::memory_order_release);
+
   if (state_.getWorld().getMap().getWidth() == 0) {
     state_.getWorld().initialize(32, 32);
   }
 
-  if (!test_mode_) {
+  if (!test_mode_.load(std::memory_order_relaxed)) {
     game_thread_ = std::thread(&GameRoom::gameLoop, this);
   }
 }
 
 void GameRoom::stop() {
-  is_running_ = false;
-  is_finished_ = true;
+  is_running_.store(false, std::memory_order_release);
+  is_finished_.store(true, std::memory_order_release);
 
   if (game_thread_.joinable()) {
     game_thread_.join();
@@ -64,7 +64,7 @@ void GameRoom::gameLoop() {
   auto previous_time = steady_clock::now();
   auto accumulator = microseconds(0);
 
-  while (is_running_) {
+  while (is_running_.load(std::memory_order_acquire)) {
     auto current_time = steady_clock::now();
     auto frame_time = duration_cast<microseconds>(current_time - previous_time);
     previous_time = current_time;
@@ -81,7 +81,7 @@ void GameRoom::gameLoop() {
 }
 
 void GameRoom::tick() {
-  if (!is_running_) {
+  if (!is_running_.load(std::memory_order_acquire)) {
     return;
   }
 
@@ -91,11 +91,11 @@ void GameRoom::tick() {
 
   {
     std::lock_guard<std::mutex> lock(mutex_);
-    
+
     has_state_callback = static_cast<bool>(state_callback_);
     has_delta_callback = static_cast<bool>(delta_callback_);
 
-    if (enable_deltas_ && !first_tick_) {
+    if (enable_deltas_.load(std::memory_order_relaxed) && !first_tick_) {
       previous_state_ = state_;
     }
 
@@ -107,7 +107,7 @@ void GameRoom::tick() {
     state_.getWorld().updateResources(state_);
     checkVictoryCondition();
 
-    if (enable_deltas_ && !first_tick_) {
+    if (enable_deltas_.load(std::memory_order_relaxed) && !first_tick_) {
       delta = generateDeltaState(previous_state_, state_);
     } else {
       delta.is_full_snapshot = true;
@@ -139,8 +139,8 @@ void GameRoom::processCommands() {
 
 void GameRoom::checkVictoryCondition() {
   if (getPlayerCount() == 0) {
-    is_finished_ = true;
-    is_running_ = false;
+    is_finished_.store(true, std::memory_order_release);
+    is_running_.store(false, std::memory_order_release);
     if (state_callback_) {
       state_callback_(state_);
     }
@@ -172,10 +172,10 @@ void GameRoom::checkVictoryCondition() {
   if (!any_main_halls) {
     int active_count = state_.getActivePlayerCount();
     if (active_count <= 1 && getPlayerCount() > 1) {
-      is_finished_ = true;
-      is_running_ = false;
+      is_finished_.store(true, std::memory_order_release);
+      is_running_.store(false, std::memory_order_release);
     }
-    if (is_finished_ && state_callback_) {
+    if (is_finished_.load(std::memory_order_acquire) && state_callback_) {
       state_callback_(state_);
     }
     return;
@@ -202,8 +202,8 @@ void GameRoom::checkVictoryCondition() {
   int active_count = state_.getActivePlayerCount();
 
   if (players_with_hall == 0 && active_count == 0) {
-    is_finished_ = true;
-    is_running_ = false;
+    is_finished_.store(true, std::memory_order_release);
+    is_running_.store(false, std::memory_order_release);
   } else if (players_with_hall == 1 && active_count > 1) {
     for (auto& player : state_.getPlayers()) {
       if (player.getId() != last_player_with_hall && player.getStatus() == PlayerStatus::Active) {
@@ -213,11 +213,11 @@ void GameRoom::checkVictoryCondition() {
   }
 
   if (active_count <= 1 && getPlayerCount() > 1) {
-    is_finished_ = true;
-    is_running_ = false;
+    is_finished_.store(true, std::memory_order_release);
+    is_running_.store(false, std::memory_order_release);
   }
 
-  if (is_finished_ && state_callback_) {
+  if (is_finished_.load(std::memory_order_acquire) && state_callback_) {
     state_callback_(state_);
   }
 }

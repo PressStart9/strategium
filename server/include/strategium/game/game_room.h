@@ -28,8 +28,8 @@ public:
   int getMaxPlayers() const { return max_players_; }
   int getPlayerCount() const { return static_cast<int>(state_.getPlayers().size()); }
   bool isFull() const { return getPlayerCount() >= max_players_; }
-  bool isRunning() const { return is_running_; }
-  bool isFinished() const { return is_finished_; }
+  bool isRunning() const { return is_running_.load(std::memory_order_acquire); }
+  bool isFinished() const { return is_finished_.load(std::memory_order_acquire); }
 
   void addPlayer(const Player& player);
   void removePlayer(int player_id);
