@@ -83,7 +83,7 @@ bool Warrior::canAttack() const {
 void Warrior::update(int tick) {
   (void)tick;
   Unit::update(tick);
-  
+
   if (state_ == UnitState::Fighting && target_entity_id_ != 0) {
     incrementAttackTimer();
   } else if (state_ != UnitState::Fighting) {

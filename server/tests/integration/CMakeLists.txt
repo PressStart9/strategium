@@ -2,18 +2,18 @@ add_executable(strategium_integration_tests)
 
 target_sources(strategium_integration_tests
     PRIVATE
-        integration/component_integration_test.cpp
-        integration/subsystem_integration_test.cpp
-        integration/end_to_end_test.cpp
-        integration/network_protocol_test.cpp
-        integration/network_server_test.cpp
+        component_integration_test.cpp
+        subsystem_integration_test.cpp
+        end_to_end_test.cpp
+        network_protocol_test.cpp
+        network_server_test.cpp
 )
 
 target_include_directories(strategium_integration_tests
     PRIVATE
-        ${CMAKE_SOURCE_DIR}/include
+        ${PROJECT_SOURCE_DIR}/include
         ${rapidjson_SOURCE_DIR}/include
-        integration
+        ${CMAKE_CURRENT_SOURCE_DIR}
 )
 
 target_link_libraries(strategium_integration_tests

@@ -96,10 +96,11 @@ TEST(WorkerTest, UpdateStopsWhenPathComplete) {
   Worker worker;
   worker.setPosition(0, 0);
   worker.setState(UnitState::Moving);
+  worker.setTarget(1, 0);
   worker.setPath({{1, 0}});
-  
+
   worker.update(1);
-  
+
   EXPECT_EQ(worker.getX(), 1);
   EXPECT_EQ(worker.getY(), 0);
   EXPECT_EQ(worker.getPath().size(), 0);

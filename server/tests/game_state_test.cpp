@@ -176,6 +176,10 @@ TEST(GameRoomTest, TickIncrementsTick) {
 TEST(GameRoomTest, MultipleTicks) {
   GameRoom room(1, 4);
   room.setTestMode(true);
+  
+  Player player(1, "Player1", 0xFF0000);
+  room.addPlayer(player);
+  
   room.start();
 
   for (int i = 0; i < 10; ++i) {
@@ -214,24 +218,42 @@ TEST(GameRoomTest, CommandProcessedOnTick) {
   World& world = room.getState().getWorld();
   world.initialize(30, 20);
 
+  Player player(1, "Player1", 0xFF0000);
+  room.getState().addPlayer(player);
+
   auto worker = std::make_shared<Worker>();
   worker->setOwnerId(1);
   worker->setPosition(5, 5);
   world.addEntity(worker);
 
+  Player* p = room.getState().getPlayer(1);
+  if (p) {
+    p->addEntityId(worker->getId());
+  }
+
+  for (int x = 5; x <= 10; ++x) {
+    for (int y = 5; y <= 10; ++y) {
+      auto& cell = world.getMap().getCell(x, y);
+      cell.setType(CellType::Surface);
+      cell.setPassable(true);
+      cell.clearResourceNode();
+      cell.setObjectId(0);
+    }
+  }
+
   uint64_t worker_id = worker->getId();
-  
+
   auto cmd = std::make_unique<MoveCommand>();
   cmd->setUnitId(worker_id);
-  cmd->setTarget(6, 6);
+  cmd->setTarget(10, 10);
   cmd->setPlayerId(1);
-  
+
   room.pushCommand(std::move(cmd));
   room.tick();
 
   EXPECT_EQ(worker->getState(), UnitState::Moving);
-  EXPECT_EQ(worker->getTargetX(), 6);
-  EXPECT_EQ(worker->getTargetY(), 6);
+  EXPECT_EQ(worker->getTargetX(), 10);
+  EXPECT_EQ(worker->getTargetY(), 10);
 }
 
 TEST(GameRoomTest, VictoryCondition_NoPlayers) {
@@ -319,13 +341,23 @@ TEST(GameRoomTest, VictoryCondition_AllMainHallsDestroyed) {
 
   auto hall1 = std::make_shared<MainHall>();
   hall1->setOwnerId(1);
-  hall1->setHealth(0);
+  hall1->setPosition(0, 0);
+  hall1->setHealth(100);
   world.addEntity(hall1);
 
   auto hall2 = std::make_shared<MainHall>();
   hall2->setOwnerId(2);
-  hall2->setHealth(0);
+  hall2->setPosition(25, 25);
+  hall2->setHealth(100);
   world.addEntity(hall2);
+
+  hall1->setHealth(0);
+  hall2->setHealth(0);
+  
+  Player* p1 = room.getState().getPlayer(1);
+  Player* p2 = room.getState().getPlayer(2);
+  if (p1) p1->setStatus(PlayerStatus::Defeated);
+  if (p2) p2->setStatus(PlayerStatus::Defeated);
 
   room.tick();
 
@@ -388,13 +420,27 @@ TEST(GameRoomTest, DeltaCallbackCalledOnTick) {
   GameRoom room(1, 4);
   room.setTestMode(true);
   room.setEnableDeltas(true);
+  room.start();
+  room.getState().getWorld().initialize(10, 10);
+
+  Player player(1, "Player1", 0xFF0000);
+  room.getState().addPlayer(player);
+
+  auto worker = std::make_shared<Worker>();
+  worker->setOwnerId(1);
+  worker->setPosition(5, 5);
+  room.getState().getWorld().addEntity(worker);
   
+  Player* p = room.getState().getPlayer(1);
+  if (p) {
+    p->addEntityId(worker->getId());
+  }
+
   bool callback_called = false;
   room.setDeltaCallback([&callback_called](const DeltaState&) {
     callback_called = true;
   });
 
-  room.start();
   room.tick();
 
   EXPECT_TRUE(callback_called);

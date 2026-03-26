@@ -28,7 +28,7 @@ target_sources(strategium_lib
 
 target_include_directories(strategium_lib
     PUBLIC
-        $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/../include>
+        $<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}/include>
         $<INSTALL_INTERFACE:include>
     PRIVATE
         ${rapidjson_SOURCE_DIR}/include

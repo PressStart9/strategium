@@ -65,10 +65,11 @@ protected:
     return Player(id, name, 0xFF0000);
   }
 
-  std::unique_ptr<MoveCommand> createMoveCommand(uint64_t unit_id, int x, int y) {
+  std::unique_ptr<MoveCommand> createMoveCommand(uint64_t unit_id, int x, int y, int player_id = 1) {
     auto cmd = std::make_unique<MoveCommand>();
     cmd->setUnitId(unit_id);
     cmd->setTarget(x, y);
+    cmd->setPlayerId(player_id);
     return cmd;
   }
 

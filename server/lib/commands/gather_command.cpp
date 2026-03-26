@@ -20,14 +20,42 @@ bool GatherCommand::execute() {
   if (!map.isValidPosition(target_x_, target_y_)) return false;
 
   const auto& cell = map.getCell(target_x_, target_y_);
-  if (cell.getType() != CellType::Stone || !cell.hasResource()) return false;
+  const auto* resource = cell.getResourceNode();
+  if (!resource || resource->type != ResourceType::Stone || !cell.hasResource()) return false;
 
   Pathfinding pathfinding;
-  auto path = pathfinding.findPath(
+  std::vector<std::pair<int, int>> path;
+
+  path = pathfinding.findPath(
       map,
       worker->getX(), worker->getY(),
       target_x_, target_y_,
       true);
+
+  if (path.empty()) {
+    std::vector<std::pair<int, int>> directions = {
+      {0, -1}, {1, 0}, {0, 1}, {-1, 0}
+    };
+    
+    for (const auto& dir : directions) {
+      int adj_x = target_x_ + dir.first;
+      int adj_y = target_y_ + dir.second;
+      
+      if (map.isValidPosition(adj_x, adj_y)) {
+        const auto& adj_cell = map.getCell(adj_x, adj_y);
+        if (adj_cell.isPassable() && !adj_cell.hasObject()) {
+          path = pathfinding.findPath(
+              map,
+              worker->getX(), worker->getY(),
+              adj_x, adj_y,
+              true);
+          if (!path.empty()) {
+            break;
+          }
+        }
+      }
+    }
+  }
 
   if (path.empty()) return false;
 

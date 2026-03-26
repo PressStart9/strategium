@@ -107,8 +107,14 @@ void GameRoom::tick() {
     state_.getWorld().updateResources(state_);
     checkVictoryCondition();
 
-    if (enable_deltas_.load(std::memory_order_relaxed) && !first_tick_) {
-      delta = generateDeltaState(previous_state_, state_);
+    if (enable_deltas_.load(std::memory_order_relaxed)) {
+      if (!first_tick_) {
+        delta = generateDeltaState(previous_state_, state_);
+      } else {
+        delta.is_full_snapshot = true;
+        delta = generateDeltaState(GameState{}, state_);
+        first_tick_ = false;
+      }
     } else {
       delta.is_full_snapshot = true;
       first_tick_ = false;
@@ -129,7 +135,7 @@ void GameRoom::processCommands() {
   while (!command_queue_.empty()) {
     auto command = std::move(command_queue_.front());
     command_queue_.pop();
-    
+
     command->setGameState(&state_);
     if (command->validate()) {
       command->execute();
@@ -348,7 +354,6 @@ void GameRoom::trackEntityChanges(DeltaState& delta, const GameState& previous_s
 }
 
 void GameRoom::trackPlayerChanges(DeltaState& delta, const GameState& previous_state, const GameState& current_state) {
-  const auto& prev_players = previous_state.getPlayers();
   const auto& curr_players = current_state.getPlayers();
 
   for (const auto& curr_player : curr_players) {

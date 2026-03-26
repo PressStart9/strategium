@@ -23,11 +23,38 @@ bool DigCommand::execute() {
   if (cell.getType() != CellType::Wall || cell.getDurability() <= 0) return false;
 
   Pathfinding pathfinding;
-  auto path = pathfinding.findPath(
+  std::vector<std::pair<int, int>> path;
+
+  path = pathfinding.findPath(
       map,
       worker->getX(), worker->getY(),
       target_x_, target_y_,
       true);
+
+  if (path.empty() && (target_x_ != worker->getX() || target_y_ != worker->getY())) {
+    std::vector<std::pair<int, int>> directions = {
+      {0, -1}, {1, 0}, {0, 1}, {-1, 0}
+    };
+    
+    for (const auto& dir : directions) {
+      int adj_x = target_x_ + dir.first;
+      int adj_y = target_y_ + dir.second;
+      
+      if (map.isValidPosition(adj_x, adj_y)) {
+        const auto& adj_cell = map.getCell(adj_x, adj_y);
+        if (adj_cell.isPassable() && !adj_cell.hasObject()) {
+          path = pathfinding.findPath(
+              map,
+              worker->getX(), worker->getY(),
+              adj_x, adj_y,
+              true);
+          if (!path.empty()) {
+            break;
+          }
+        }
+      }
+    }
+  }
 
   if (path.empty() && (target_x_ != worker->getX() || target_y_ != worker->getY())) {
     return false;

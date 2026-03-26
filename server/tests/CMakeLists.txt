@@ -12,7 +12,7 @@ target_sources(strategium_tests
 
 target_include_directories(strategium_tests
     PRIVATE
-        ${CMAKE_SOURCE_DIR}/include
+        ${PROJECT_SOURCE_DIR}/include
         ${rapidjson_SOURCE_DIR}/include
 )
 
@@ -38,3 +38,5 @@ set_target_properties(strategium_tests PROPERTIES
 
 include(GoogleTest)
 gtest_discover_tests(strategium_tests)
+
+add_subdirectory(integration)

@@ -25,7 +25,8 @@ FetchContent_Declare(
 
 FetchContent_Declare(
     rapidjson
-    URL https://github.com/Tencent/rapidjson/archive/refs/tags/v1.1.0.tar.gz
+    GIT_REPOSITORY https://github.com/Tencent/rapidjson.git
+    GIT_TAG 24b5e7a8b27f42fa16b96fc70aade9106cf7102f
     DOWNLOAD_EXTRACT_TIMESTAMP TRUE
 )
 
@@ -45,14 +46,26 @@ set(RAPIDJSON_BUILD_DOC OFF CACHE BOOL "" FORCE)
 
 set(BUILD_TESTING OFF CACHE BOOL "" FORCE)
 
+set(suppress_warnings "-w")
+if(MSVC)
+    set(suppress_warnings "/W0")
+endif()
+
 FetchContent_MakeAvailable(boost rapidjson)
 
 set(BUILD_TESTING ON CACHE BOOL "" FORCE)
+set(gtest_force_shared_crt ON CACHE BOOL "" FORCE)
 FetchContent_MakeAvailable(googletest)
+
+if(TARGET boost_headers)
+    target_compile_options(boost_headers INTERFACE ${suppress_warnings})
+endif()
+if(TARGET rapidjson)
+    target_compile_options(rapidjson INTERFACE ${suppress_warnings})
+endif()
 
 add_subdirectory(lib)
 add_subdirectory(app)
 
 enable_testing()
 add_subdirectory(tests)
-add_subdirectory(tests/integration)
