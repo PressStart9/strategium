@@ -20,7 +20,7 @@ namespace strategium {
 using namespace rapidjson;
 
 Session::Session(boost::asio::ip::tcp::socket socket, Server& server)
-    : socket_(std::move(socket)), server_(server), bytes_received_(0) {}
+    : socket_(std::move(socket)), server_(server) {}
 
 void Session::start() {
   doRead();
@@ -41,11 +41,18 @@ void Session::send(const std::string& data) {
   if (stopped_) {
     return;
   }
-  doWrite(data);
+  
+  // Добавляем в очередь записи
+  bool write_idle = write_queue_.empty();
+  write_queue_.push_back(data + "\n");  // Добавляем разделитель
+  
+  if (write_idle) {
+    doWrite();
+  }
 }
 
 void Session::checkMessageSize(size_t additional_bytes) {
-  if (bytes_received_ + additional_bytes > max_message_size) {
+  if (read_buffer_.size() + additional_bytes > max_message_size) {
     sendError("Message size exceeds maximum allowed size");
     stop();
     server_.removeSession(player_id_);
@@ -54,28 +61,72 @@ void Session::checkMessageSize(size_t additional_bytes) {
 
 void Session::doRead() {
   auto self = shared_from_this();
-  socket_.async_read_some(
-      boost::asio::buffer(read_buffer_, max_length),
-      [this, self](boost::system::error_code ec, std::size_t length) {
+  
+  // Проверяем размер перед чтением
+  if (read_buffer_.size() > max_message_size) {
+    sendError("Message too large");
+    stop();
+    return;
+  }
+  
+  // Читаем до разделителя '\n'
+  boost::asio::async_read_until(
+      socket_,
+      read_buffer_,
+      "\n",
+      [this, self](boost::system::error_code ec, std::size_t bytes_transferred) {
         if (!ec && !stopped_) {
-          checkMessageSize(length);
-          if (!stopped_) {
-            bytes_received_ += length;
-            handleMessage(std::string(read_buffer_, length));
-            doRead();
+          // Извлекаем сообщение из буфера
+          std::istream istream(&read_buffer_);
+          std::string message;
+          std::getline(istream, message);
+          
+          // Удаляем возможный '\r' (для Windows/CR-LF)
+          if (!message.empty() && message.back() == '\r') {
+            message.pop_back();
           }
+          
+          // Обрабатываем сообщение
+          if (!message.empty()) {
+            handleMessage(message);
+          }
+          
+          // Продолжаем чтение следующего сообщения
+          doRead();
+          
         } else if (ec) {
+          // Ошибка (клиент отключился или таймаут)
           server_.removeSession(player_id_);
         }
       });
 }
 
-void Session::doWrite(const std::string& data) {
+void Session::doWrite() {
   auto self = shared_from_this();
+  
+  if (write_queue_.empty()) {
+    write_in_progress_ = false;
+    return;
+  }
+  
+  write_in_progress_ = true;
+  
   boost::asio::async_write(
-      socket_, boost::asio::buffer(data),
+      socket_,
+      boost::asio::buffer(write_queue_.front()),
       [this, self](boost::system::error_code ec, std::size_t /*length*/) {
-        if (ec) {
+        if (!ec && !stopped_) {
+          // Удаляем отправленное сообщение
+          write_queue_.pop_front();
+          
+          // Отправляем следующее если есть
+          if (!write_queue_.empty()) {
+            doWrite();
+          } else {
+            write_in_progress_ = false;
+          }
+        } else {
+          // Ошибка отправки
           stop();
           server_.removeSession(player_id_);
         }
@@ -105,8 +156,6 @@ void Session::handleMessage(const std::string& data) {
   } else {
     sendError("Unknown message type: " + type);
   }
-
-  bytes_received_ = 0;
 }
 
 void Session::handleRegister(const Document& doc) {

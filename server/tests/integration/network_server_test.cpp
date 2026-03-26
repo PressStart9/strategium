@@ -294,7 +294,8 @@ TEST_F(NetworkClientServerTest, ClientSendsRegisterMessage) {
 
   client_socket.connect(endpoint);
 
-  std::string register_msg = R"({"type":"register","name":"TestPlayer","room_id":1})";
+  // Добавляем \n в конце сообщения
+  std::string register_msg = R"({"type":"register","name":"TestPlayer","room_id":1})" "\n";
 
   std::future<void> send_future = std::async(std::launch::async, [&]() {
     boost::system::error_code ec;
@@ -314,7 +315,8 @@ TEST_F(NetworkClientServerTest, ClientReceivesResponseAfterRegister) {
 
   client_socket.connect(endpoint);
 
-  std::string register_msg = R"({"type":"register","name":"TestPlayer","room_id":1})";
+  // Добавляем \n в конце сообщения
+  std::string register_msg = R"({"type":"register","name":"TestPlayer","room_id":1})" "\n";
   boost::asio::write(client_socket, boost::asio::buffer(register_msg));
 
   client_socket.shutdown(boost::asio::ip::tcp::socket::shutdown_send);
@@ -337,10 +339,11 @@ TEST_F(NetworkClientServerTest, ClientSendsCommandAfterRegister) {
       boost::asio::ip::address::from_string("127.0.0.1"), port_);
   client_socket.connect(endpoint);
 
-  std::string register_msg = R"({"type":"register","name":"TestPlayer","room_id":1})";
+  // Добавляем \n в конце сообщений
+  std::string register_msg = R"({"type":"register","name":"TestPlayer","room_id":1})" "\n";
   boost::asio::write(client_socket, boost::asio::buffer(register_msg));
 
-  std::string command_msg = R"({"type":"command","command":"move","unit_id":1,"x":10,"y":10})";
+  std::string command_msg = R"({"type":"command","command":"move","unit_id":1,"x":10,"y":10})" "\n";
   boost::asio::write(client_socket, boost::asio::buffer(command_msg));
 
   client_socket.shutdown(boost::asio::ip::tcp::socket::shutdown_send);
@@ -387,7 +390,8 @@ TEST_F(NetworkClientServerTest, ClientSendsInvalidJson) {
 
   client_socket.connect(endpoint);
 
-  std::string invalid_msg = R"({"type":"register",invalid})";
+  // Добавляем \n в конце сообщения
+  std::string invalid_msg = R"({"type":"register",invalid})" "\n";
   boost::asio::write(client_socket, boost::asio::buffer(invalid_msg));
 
   client_socket.shutdown(boost::asio::ip::tcp::socket::shutdown_send);
@@ -403,7 +407,8 @@ TEST_F(NetworkClientServerTest, ClientSendsUnknownMessageType) {
 
   client_socket.connect(endpoint);
 
-  std::string unknown_msg = R"({"type":"unknown_type","data":{}})";
+  // Добавляем \n в конце сообщения
+  std::string unknown_msg = R"({"type":"unknown_type","data":{}})" "\n";
   boost::asio::write(client_socket, boost::asio::buffer(unknown_msg));
 
   client_socket.shutdown(boost::asio::ip::tcp::socket::shutdown_send);
@@ -419,19 +424,24 @@ TEST_F(NetworkClientServerTest, ClientDisconnectsGracefully) {
 
   client_socket.connect(endpoint);
 
-  std::string register_msg = R"({"type":"register","name":"TestPlayer","room_id":1})";
+  // Добавляем \n в конце сообщения
+  std::string register_msg = R"({"type":"register","name":"TestPlayer","room_id":1})" "\n";
   boost::asio::write(client_socket, boost::asio::buffer(register_msg));
 
-    char buffer[4096];
-  std::future<size_t> read_future = std::async(std::launch::async, [&]() {
-    boost::system::error_code ec;
-    size_t bytes_read = client_socket.read_some(boost::asio::buffer(buffer), ec);
-    return bytes_read;
-  });
+  // Чтение ответа с таймаутом
+  char buffer[4096];
+  std::future<size_t> read_future = std::async(
+      std::launch::async, [&]() {
+        boost::system::error_code ec;
+        size_t bytes_read = client_socket.read_some(
+            boost::asio::buffer(buffer), ec);
+        return bytes_read;
+      });
 
   auto status = read_future.wait_for(std::chrono::milliseconds(2000));
   if (status == std::future_status::ready) {
-      }
+    // Ответ получен
+  }
 
   boost::system::error_code ec;
   client_socket.shutdown(boost::asio::ip::tcp::socket::shutdown_both, ec);

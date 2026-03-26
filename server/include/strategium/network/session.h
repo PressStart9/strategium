@@ -24,7 +24,7 @@ public:
   void setGameRoom(GameRoom* room) { game_room_ = room; }
   void setRoomId(int room_id) { room_id_ = room_id; }
   void setPlayerId(int id) { player_id_ = id; }
-  
+
   int getPlayerId() const { return player_id_; }
   int getRoomId() const { return room_id_; }
 
@@ -51,12 +51,17 @@ private:
   bool stopped_ = false;
   bool use_deltas_ = true;
   ClientStateCache state_cache_;
-  static constexpr size_t max_length = 4096;
-  static constexpr size_t max_message_size = 65536;  // 64 KB max message size
-  char read_buffer_[max_length];
-  size_t bytes_received_ = 0;
   
+  // Буфер для чтения с разделителем
+  boost::asio::streambuf read_buffer_;
+  static constexpr size_t max_message_size = 65536;  // 64 KB max message size
+  
+  // Буфер для записи (цепочка async_write)
+  std::deque<std::string> write_queue_;
+  bool write_in_progress_ = false;
+
   void checkMessageSize(size_t additional_bytes);
+  void doWrite();
 };
 
 }  // namespace strategium
