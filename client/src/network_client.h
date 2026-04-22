@@ -42,10 +42,12 @@ private:
     void ensureSocket();
     void sendJson(const QJsonObject &object);
     void processIncomingLine(const QByteArray &line);
+    void markRegisteredConnection();
 
     QTcpSocket *m_socket = nullptr;
     QString m_pendingName;
     int m_pendingRoomId = 1;
+    bool m_registeredConnection = false;
 };
 
 }  // namespace strategium::client

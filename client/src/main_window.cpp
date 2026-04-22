@@ -322,10 +322,15 @@ void MainWindow::toggleConnection()
 
 void MainWindow::onRegistered(int playerId, int roomId)
 {
+    setConnected(true);
     m_localPlayerId = playerId;
     m_roomId = roomId;
     m_mapView->setLocalPlayerId(playerId);
     m_minimapWidget->setLocalPlayerId(playerId);
+    m_gameRunning = false;
+    m_countdownSecondsRemaining = 0;
+    m_countdownTimer.stop();
+    m_statusLabel->setText(QStringLiteral("Waiting for players"));
     appendLog(QStringLiteral("Client registered as player %1 in room %2.").arg(playerId).arg(roomId));
     refreshUiFromState();
 }
@@ -1000,6 +1005,7 @@ void MainWindow::onCountdownCancelled()
 
 void MainWindow::onGameStarted()
 {
+    setConnected(true);
     m_gameRunning = true;
     m_countdownSecondsRemaining = 0;
     m_countdownTimer.stop();
@@ -1011,6 +1017,7 @@ void MainWindow::onGameStarted()
 void MainWindow::onGameFinished(const QString &message)
 {
     Q_UNUSED(message);
+    setConnected(true);
     m_gameRunning = false;
     m_countdownSecondsRemaining = 0;
     m_countdownTimer.stop();
@@ -1027,6 +1034,9 @@ void MainWindow::onGameFinished(const QString &message)
 
 void MainWindow::onWaitingForPlayers()
 {
+    if (m_localPlayerId >= 0) {
+        setConnected(true);
+    }
     m_gameRunning = false;
     m_countdownSecondsRemaining = 0;
     m_countdownTimer.stop();

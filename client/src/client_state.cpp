@@ -336,6 +336,7 @@ void ClientGameState::applyEntityDelta(const QJsonObject &deltaObject)
     }
 
     EntityState entity = entities.value(id);
+    const int previousOwnerId = entity.ownerId;
     entity.id = id;
     entity.type = enumFromJson(deltaObject.value(QStringLiteral("entity_type")), entity.type);
     entity.ownerId = deltaObject.value(QStringLiteral("owner_id")).toInt(entity.ownerId);
@@ -353,6 +354,9 @@ void ClientGameState::applyEntityDelta(const QJsonObject &deltaObject)
     entity.complete = deltaObject.value(QStringLiteral("complete")).toBool(entity.complete);
 
     entities.insert(id, entity);
+    if (players.contains(previousOwnerId) && previousOwnerId != entity.ownerId) {
+        players[previousOwnerId].entityIds.remove(id);
+    }
     if (players.contains(entity.ownerId)) {
         players[entity.ownerId].entityIds.insert(id);
     }
@@ -418,6 +422,10 @@ void ClientGameState::applyCellDelta(const QJsonObject &deltaObject)
 
 void ClientGameState::applyDeltaJson(const QJsonObject &object)
 {
+    if (object.value(QStringLiteral("is_full_snapshot")).toBool(false)) {
+        clear();
+    }
+
     tick = object.value(QStringLiteral("tick")).toInt(tick);
 
     const QJsonArray entityDeltas = object.value(QStringLiteral("entity_deltas")).toArray();

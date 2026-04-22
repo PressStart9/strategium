@@ -36,6 +36,10 @@ public:
 
   // Delta state serialization
   static std::string serializeDeltaState(const DeltaState& delta, int player_id = -1);
+  static std::string serializeDeltaState(const DeltaState& delta,
+                                         const GameState& previous_state,
+                                         const GameState& current_state,
+                                         int player_id);
   static std::string serializeEntityDelta(const EntityDelta& delta);
   static std::string serializePlayerDelta(const PlayerDelta& delta);
   static std::string serializeCellDelta(const CellDelta& delta);

@@ -33,12 +33,29 @@ void StateProcessor::processMessage(const QByteArray &message)
 
     if (type == QStringLiteral("game_state")) {
         m_state->applyGameStateJson(object);
+        m_hasAuthoritativeState = true;
         emit stateUpdated(cloneState(m_state));
         return;
     }
 
     if (type == QStringLiteral("delta")) {
+        const bool isFullSnapshot = object.value(QStringLiteral("is_full_snapshot")).toBool(false);
+        const int deltaTick = object.value(QStringLiteral("tick")).toInt(m_state->tick);
+
+        if (!m_hasAuthoritativeState && !isFullSnapshot) {
+            emit infoMessage(QStringLiteral("Ignoring incremental delta before initial snapshot."));
+            return;
+        }
+
+        if (!isFullSnapshot && deltaTick <= m_state->tick) {
+            emit infoMessage(QStringLiteral("Ignoring stale delta for tick %1 (current tick %2).")
+                                 .arg(deltaTick)
+                                 .arg(m_state->tick));
+            return;
+        }
+
         m_state->applyDeltaJson(object);
+        m_hasAuthoritativeState = true;
         emit stateUpdated(cloneState(m_state));
         return;
     }
@@ -49,6 +66,7 @@ void StateProcessor::processMessage(const QByteArray &message)
 void StateProcessor::reset()
 {
     m_state = GameStatePtr::create();
+    m_hasAuthoritativeState = false;
     emit stateUpdated(cloneState(m_state));
 }
 

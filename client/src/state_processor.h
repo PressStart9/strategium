@@ -23,6 +23,7 @@ signals:
 
 private:
     GameStatePtr m_state;
+    bool m_hasAuthoritativeState = false;
 };
 
 }  // namespace strategium::client

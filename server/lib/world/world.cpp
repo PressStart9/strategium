@@ -139,7 +139,11 @@ void World::loadMap(const std::string& filename) {
 }
 
 void World::addEntity(std::shared_ptr<Entity> entity) {
-  entity->setId(next_entity_id_++);
+  if (entity->getId() == 0) {
+    entity->setId(next_entity_id_++);
+  } else {
+    next_entity_id_ = std::max(next_entity_id_, entity->getId() + 1);
+  }
   entities_.push_back(entity);
   entity_index_[entity->getId()] = entities_.size() - 1;
 }

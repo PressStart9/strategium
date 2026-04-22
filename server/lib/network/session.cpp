@@ -402,6 +402,8 @@ void Session::sendCommandAck() {
 }
 
 void Session::sendGameState(const GameState& state) {
+  state_cache_.clear();
+  state_cache_.setLastKnownTick(state.getTick());
   std::string json = Protocol::serializeGameState(state, player_id_);
   send(json);
 }
@@ -421,24 +423,15 @@ void Session::sendRoomJoined(int room_id) {
   send(buffer.GetString());
 }
 
-void Session::sendDeltaState(const DeltaState& delta) {
+void Session::sendDeltaState(const DeltaState& delta,
+                             const GameState& previous_state,
+                             const GameState& current_state) {
   if (stopped_.load(std::memory_order_acquire)) {
     return;
   }
 
   state_cache_.setLastKnownTick(delta.getTick());
-
-  for (const auto& entity_delta : delta.getEntityDeltas()) {
-    if (entity_delta.delta_type == EntityDeltaType::Added) {
-      state_cache_.addEntity(entity_delta.id);
-    } else if (entity_delta.delta_type == EntityDeltaType::Removed) {
-      state_cache_.removeEntity(entity_delta.id);
-    } else if (entity_delta.delta_type == EntityDeltaType::Modified) {
-      state_cache_.updateEntity(entity_delta.id);
-    }
-  }
-
-  std::string json = Protocol::serializeDeltaState(delta, player_id_);
+  std::string json = Protocol::serializeDeltaState(delta, previous_state, current_state, player_id_);
   send(json);
 }
 

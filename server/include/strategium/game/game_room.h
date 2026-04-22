@@ -19,7 +19,7 @@ public:
   static constexpr int kDefaultTickRate = 2;
 
   using StateCallback = std::function<void(const GameState&)>;
-  using DeltaCallback = std::function<void(const DeltaState&)>;
+  using DeltaCallback = std::function<void(const DeltaState&, const GameState&, const GameState&)>;
 
   GameRoom() = default;
   GameRoom(int id, int max_players);
@@ -44,6 +44,13 @@ public:
 
   void setStateCallback(StateCallback callback) { state_callback_ = callback; }
   void setDeltaCallback(DeltaCallback callback) { delta_callback_ = callback; }
+  void setDeltaCallback(std::function<void(const DeltaState&)> callback) {
+    delta_callback_ = [callback = std::move(callback)](const DeltaState& delta,
+                                                       const GameState&,
+                                                       const GameState&) {
+      callback(delta);
+    };
+  }
   void setTickRate(int tick_rate) { tick_rate_ = tick_rate; }
   void setTestMode(bool test_mode) { test_mode_ = test_mode; }
   void setEnableDeltas(bool enable) { enable_deltas_ = enable; }

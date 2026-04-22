@@ -141,7 +141,10 @@ void Server::broadcastState(const GameState& state, int room_id) {
   }
 }
 
-void Server::broadcastDelta(const DeltaState& delta, int room_id) {
+void Server::broadcastDelta(const DeltaState& delta,
+                            const GameState& previous_state,
+                            const GameState& current_state,
+                            int room_id) {
   std::vector<std::shared_ptr<Session>> sessions_to_send;
 
   {
@@ -161,7 +164,7 @@ void Server::broadcastDelta(const DeltaState& delta, int room_id) {
   }
 
   for (auto& session : sessions_to_send) {
-    session->sendDeltaState(delta);
+    session->sendDeltaState(delta, previous_state, current_state);
   }
 }
 
@@ -200,12 +203,8 @@ void Server::configureRoomCallbacks(int room_id) {
     finished_room_notifications_.erase(room_id);
   }
 
-  room->setEnableDeltas(false);
+  room->setEnableDeltas(true);
   room->setStateCallback([this, room_id](const GameState& state) {
-    if (state.getTick() <= 1 || state.getTick() % kBroadcastTickInterval == 0) {
-      broadcastState(state, room_id);
-    }
-
     GameRoom* current_room = GameManager::instance().getRoom(room_id);
     if (!current_room) {
       return;
@@ -236,10 +235,17 @@ void Server::configureRoomCallbacks(int room_id) {
     }
 
     if (!current_room->isRunning()) {
+      broadcastState(state, room_id);
       broadcastToRoom(Protocol::createResponse("waiting_for_players", "waiting_for_more_players"), room_id);
     }
   });
-  room->setDeltaCallback({});
+  room->setDeltaCallback([this, room_id](const DeltaState& delta,
+                                         const GameState& previous_state,
+                                         const GameState& current_state) {
+    if (delta.getTick() % kBroadcastTickInterval == 0) {
+      broadcastDelta(delta, previous_state, current_state, room_id);
+    }
+  });
 }
 
 bool Server::startRoomIfReady(int room_id) {

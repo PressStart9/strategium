@@ -34,6 +34,7 @@ void NetworkClient::connectToHost(const QString &host, quint16 port, const QStri
         m_socket->abort();
     }
 
+    m_registeredConnection = false;
     m_pendingName = playerName;
     m_pendingRoomId = roomId;
     emit infoMessage(QStringLiteral("Connecting to %1:%2...").arg(host).arg(port));
@@ -93,8 +94,19 @@ void NetworkClient::onConnected()
 
 void NetworkClient::onDisconnected()
 {
+    m_registeredConnection = false;
     emit connectedStateChanged(false);
     emit infoMessage(QStringLiteral("Disconnected from server."));
+}
+
+void NetworkClient::markRegisteredConnection()
+{
+    if (m_registeredConnection) {
+        return;
+    }
+
+    m_registeredConnection = true;
+    emit connectedStateChanged(true);
 }
 
 void NetworkClient::onReadyRead()
@@ -124,7 +136,7 @@ void NetworkClient::processIncomingLine(const QByteArray &line)
     const QString type = object.value(QStringLiteral("type")).toString();
 
     if (type == QStringLiteral("registered")) {
-        emit connectedStateChanged(true);
+        markRegisteredConnection();
         emit registered(object.value(QStringLiteral("player_id")).toInt(-1),
                         object.value(QStringLiteral("room_id")).toInt(-1));
         emit infoMessage(QStringLiteral("Registered in room %1 as player %2.")
@@ -145,12 +157,14 @@ void NetworkClient::processIncomingLine(const QByteArray &line)
     }
 
     if (type == QStringLiteral("game_started")) {
+        markRegisteredConnection();
         emit infoMessage(QStringLiteral("Game started."));
         emit gameStarted();
         return;
     }
 
     if (type == QStringLiteral("game_finished")) {
+        markRegisteredConnection();
         const QString message = object.value(QStringLiteral("message")).toString(QStringLiteral("match_finished"));
         emit infoMessage(QStringLiteral("Game finished: %1").arg(message));
         emit gameFinished(message);
@@ -158,6 +172,7 @@ void NetworkClient::processIncomingLine(const QByteArray &line)
     }
 
     if (type == QStringLiteral("waiting_for_players")) {
+        markRegisteredConnection();
         emit infoMessage(QStringLiteral("Waiting for more players."));
         emit waitingForPlayers();
         return;
@@ -170,6 +185,7 @@ void NetworkClient::processIncomingLine(const QByteArray &line)
     }
 
     if (type == QStringLiteral("room_joined")) {
+        markRegisteredConnection();
         emit infoMessage(QStringLiteral("Joined room %1.").arg(object.value(QStringLiteral("room_id")).toInt(-1)));
         return;
     }
@@ -180,6 +196,7 @@ void NetworkClient::processIncomingLine(const QByteArray &line)
     }
 
     if (type == QStringLiteral("game_state") || type == QStringLiteral("delta")) {
+        markRegisteredConnection();
         emit rawGameMessageReceived(line);
         return;
     }

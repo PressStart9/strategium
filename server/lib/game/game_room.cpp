@@ -11,6 +11,117 @@
 
 namespace strategium {
 
+namespace {
+
+std::shared_ptr<Entity> cloneEntity(const Entity& entity)
+{
+  if (const auto* worker = dynamic_cast<const Worker*>(&entity)) {
+    auto clone = std::make_shared<Worker>();
+    clone->setId(worker->getId());
+    clone->setOwnerId(worker->getOwnerId());
+    clone->setPosition(worker->getX(), worker->getY());
+    clone->setHealth(worker->getHealth());
+    clone->setUnitType(worker->getUnitType());
+    clone->setState(worker->getState());
+    clone->setSpeed(worker->getSpeed());
+    clone->setCurrentCommandId(worker->getCurrentCommandId());
+    clone->setTarget(worker->getTargetX(), worker->getTargetY());
+    clone->setTargetEntityId(worker->getTargetEntityId());
+    clone->setPath(worker->getPath());
+    clone->setCarriedFood(worker->getCarriedFood());
+    clone->setCarriedStone(worker->getCarriedStone());
+    clone->setResourceTarget(worker->getResourceTargetX(), worker->getResourceTargetY());
+    return clone;
+  }
+
+  if (const auto* warrior = dynamic_cast<const Warrior*>(&entity)) {
+    auto clone = std::make_shared<Warrior>();
+    clone->setId(warrior->getId());
+    clone->setOwnerId(warrior->getOwnerId());
+    clone->setPosition(warrior->getX(), warrior->getY());
+    clone->setHealth(warrior->getHealth());
+    clone->setUnitType(warrior->getUnitType());
+    clone->setState(warrior->getState());
+    clone->setSpeed(warrior->getSpeed());
+    clone->setCurrentCommandId(warrior->getCurrentCommandId());
+    clone->setTarget(warrior->getTargetX(), warrior->getTargetY());
+    clone->setTargetEntityId(warrior->getTargetEntityId());
+    clone->setPath(warrior->getPath());
+    clone->setDamage(warrior->getDamage());
+    clone->setAttackRange(warrior->getAttackRange());
+    return clone;
+  }
+
+  if (const auto* main_hall = dynamic_cast<const MainHall*>(&entity)) {
+    auto clone = std::make_shared<MainHall>();
+    clone->setId(main_hall->getId());
+    clone->setOwnerId(main_hall->getOwnerId());
+    clone->setPosition(main_hall->getX(), main_hall->getY());
+    clone->setHealth(main_hall->getHealth());
+    clone->setComplete(main_hall->isComplete());
+    clone->setProductionCooldown(main_hall->getProductionCooldown());
+    return clone;
+  }
+
+  if (const auto* wall = dynamic_cast<const Wall*>(&entity)) {
+    auto clone = std::make_shared<Wall>();
+    clone->setId(wall->getId());
+    clone->setOwnerId(wall->getOwnerId());
+    clone->setPosition(wall->getX(), wall->getY());
+    clone->setHealth(wall->getHealth());
+    clone->setComplete(wall->isComplete());
+    return clone;
+  }
+
+  if (const auto* storage = dynamic_cast<const Storage*>(&entity)) {
+    auto clone = std::make_shared<Storage>();
+    clone->setId(storage->getId());
+    clone->setOwnerId(storage->getOwnerId());
+    clone->setPosition(storage->getX(), storage->getY());
+    clone->setHealth(storage->getHealth());
+    clone->setComplete(storage->isComplete());
+    return clone;
+  }
+
+  if (const auto* barracks = dynamic_cast<const Barracks*>(&entity)) {
+    auto clone = std::make_shared<Barracks>();
+    clone->setId(barracks->getId());
+    clone->setOwnerId(barracks->getOwnerId());
+    clone->setPosition(barracks->getX(), barracks->getY());
+    clone->setHealth(barracks->getHealth());
+    clone->setComplete(barracks->isComplete());
+    clone->setProductionCooldown(barracks->getProductionCooldown());
+    return clone;
+  }
+
+  return nullptr;
+}
+
+GameState cloneStateForDelta(const GameState& source)
+{
+  GameState snapshot;
+  snapshot.setTick(source.getTick());
+
+  for (const auto& player : source.getPlayers()) {
+    snapshot.addPlayer(player);
+  }
+
+  snapshot.getWorld().getMap() = source.getWorld().getMap();
+  for (const auto& entity : source.getWorld().getEntities()) {
+    if (!entity) {
+      continue;
+    }
+    auto clone = cloneEntity(*entity);
+    if (clone) {
+      snapshot.getWorld().addEntity(std::move(clone));
+    }
+  }
+
+  return snapshot;
+}
+
+}  // namespace
+
 GameRoom::GameRoom(int id, int max_players)
     : id_(id), max_players_(max_players) {}
 
@@ -256,6 +367,8 @@ void GameRoom::tick() {
   using namespace std::chrono;
   const auto tick_started_at = steady_clock::now();
   DeltaState delta;
+  GameState previous_state_snapshot;
+  GameState current_state_snapshot;
   bool has_state_callback = false;
   bool has_delta_callback = false;
   int queued_commands = 0;
@@ -268,8 +381,8 @@ void GameRoom::tick() {
     has_delta_callback = static_cast<bool>(delta_callback_);
     queued_commands = static_cast<int>(command_queue_.size());
 
-    if (enable_deltas_.load(std::memory_order_relaxed) && !first_tick_) {
-      previous_state_ = state_;
+    if (enable_deltas_.load(std::memory_order_relaxed)) {
+      previous_state_snapshot = cloneStateForDelta(state_);
     }
 
     int current_tick = state_.getTick();
@@ -282,17 +395,12 @@ void GameRoom::tick() {
     room_finished = is_finished_.load(std::memory_order_acquire);
 
     if (enable_deltas_.load(std::memory_order_relaxed)) {
-      if (!first_tick_) {
-        delta = generateDeltaState(previous_state_, state_);
-      } else {
-        delta.is_full_snapshot = true;
-        delta = generateDeltaState(GameState{}, state_);
-        first_tick_ = false;
-      }
+      current_state_snapshot = cloneStateForDelta(state_);
+      delta = generateDeltaState(previous_state_snapshot, current_state_snapshot);
     } else {
       delta.is_full_snapshot = true;
-      first_tick_ = false;
     }
+    first_tick_ = false;
     delta.setTick(state_.getTick());
   }
 
@@ -301,7 +409,7 @@ void GameRoom::tick() {
   }
 
   if (has_delta_callback && delta_callback_ && !delta.isEmpty()) {
-    delta_callback_(delta);
+    delta_callback_(delta, previous_state_snapshot, current_state_snapshot);
   }
 
   if (room_finished) {

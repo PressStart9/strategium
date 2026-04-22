@@ -4,7 +4,9 @@
 #include "strategium/network/delta_state.h"
 #include "strategium/world/unit.h"
 #include "strategium/world/building.h"
+#include <algorithm>
 #include <sstream>
+#include <unordered_set>
 
 namespace strategium {
 
@@ -41,6 +43,112 @@ bool isEntityVisibleToPlayer(const Entity& entity, const GameState& state, int p
   }
 
   return false;
+}
+
+const Entity* findEntityById(const GameState& state, uint64_t entity_id) {
+  return state.getWorld().getEntity(entity_id);
+}
+
+void addEntityDeltaJson(rapidjson::Value& entity_deltas,
+                        const EntityDelta& entity_delta,
+                        EntityDeltaType effective_delta_type,
+                        rapidjson::Document::AllocatorType& allocator) {
+  using namespace rapidjson;
+
+  Value e(kObjectType);
+  e.AddMember("id", static_cast<uint64_t>(entity_delta.id), allocator);
+  e.AddMember("delta_type", static_cast<int>(effective_delta_type), allocator);
+
+  if (effective_delta_type == EntityDeltaType::Added ||
+      effective_delta_type == EntityDeltaType::Modified) {
+    e.AddMember("entity_type", entity_delta.entity_type, allocator);
+    e.AddMember("owner_id", entity_delta.owner_id, allocator);
+    e.AddMember("x", entity_delta.x, allocator);
+    e.AddMember("y", entity_delta.y, allocator);
+    e.AddMember("health", entity_delta.health, allocator);
+    e.AddMember("max_health", entity_delta.max_health, allocator);
+
+    if (entity_delta.unit_type >= 0) {
+      e.AddMember("unit_type", entity_delta.unit_type, allocator);
+      e.AddMember("unit_state", entity_delta.unit_state, allocator);
+      e.AddMember("speed", entity_delta.speed, allocator);
+      e.AddMember("current_command_id", entity_delta.current_command_id, allocator);
+    }
+
+    if (entity_delta.building_type >= 0) {
+      e.AddMember("building_type", entity_delta.building_type, allocator);
+      e.AddMember("width", entity_delta.width, allocator);
+      e.AddMember("height", entity_delta.height, allocator);
+      e.AddMember("complete", entity_delta.complete, allocator);
+    }
+
+    if (effective_delta_type == EntityDeltaType::Modified) {
+      e.AddMember("position_changed", entity_delta.position_changed, allocator);
+      e.AddMember("health_changed", entity_delta.health_changed, allocator);
+      e.AddMember("state_changed", entity_delta.state_changed, allocator);
+      e.AddMember("owner_changed", entity_delta.owner_changed, allocator);
+    }
+  }
+
+  entity_deltas.PushBack(e, allocator);
+}
+
+void addVisibleCellDeltaJson(rapidjson::Value& cell_deltas,
+                             int x,
+                             int y,
+                             const Cell& cell,
+                             rapidjson::Document::AllocatorType& allocator) {
+  using namespace rapidjson;
+
+  Value c(kObjectType);
+  c.AddMember("x", x, allocator);
+  c.AddMember("y", y, allocator);
+  c.AddMember("type", static_cast<int>(cell.getType()), allocator);
+  c.AddMember("passable", cell.isPassable(), allocator);
+  c.AddMember("durability", cell.getDurability(), allocator);
+  c.AddMember("has_resource", cell.hasResource(), allocator);
+  if (cell.hasResource()) {
+    const auto* node = cell.getResourceNode();
+    if (node) {
+      c.AddMember("resource_type", static_cast<int>(node->type), allocator);
+      c.AddMember("resource_amount", node->amount, allocator);
+    }
+  }
+  c.AddMember("visible", true, allocator);
+  cell_deltas.PushBack(c, allocator);
+}
+
+EntityDelta makeEntityDeltaFromEntity(const Entity& entity)
+{
+  EntityDelta entity_delta;
+  entity_delta.id = entity.getId();
+  entity_delta.entity_type = static_cast<int>(entity.getType());
+  entity_delta.owner_id = entity.getOwnerId();
+  entity_delta.x = entity.getX();
+  entity_delta.y = entity.getY();
+  entity_delta.health = entity.getHealth();
+  entity_delta.max_health = entity.getMaxHealth();
+
+  if (const auto* unit = dynamic_cast<const Unit*>(&entity)) {
+    entity_delta.unit_type = static_cast<int>(unit->getUnitType());
+    entity_delta.unit_state = static_cast<int>(unit->getState());
+    entity_delta.speed = unit->getSpeed();
+    entity_delta.current_command_id = unit->getCurrentCommandId();
+  } else {
+    entity_delta.unit_type = -1;
+    entity_delta.unit_state = -1;
+  }
+
+  if (const auto* building = dynamic_cast<const Building*>(&entity)) {
+    entity_delta.building_type = static_cast<int>(building->getBuildingType());
+    entity_delta.width = building->getBuildWidth();
+    entity_delta.height = building->getBuildHeight();
+    entity_delta.complete = building->isComplete();
+  } else {
+    entity_delta.building_type = -1;
+  }
+
+  return entity_delta;
 }
 
 }  // namespace
@@ -508,42 +616,7 @@ std::string Protocol::serializeDeltaState(const DeltaState& delta, int player_id
 
   Value entity_deltas(kArrayType);
   for (const auto& entity_delta : delta.getEntityDeltas()) {
-    Value e(kObjectType);
-    e.AddMember("id", static_cast<uint64_t>(entity_delta.id), allocator);
-    e.AddMember("delta_type", static_cast<int>(entity_delta.delta_type), allocator);
-
-    if (entity_delta.delta_type == EntityDeltaType::Added || 
-        entity_delta.delta_type == EntityDeltaType::Modified) {
-      e.AddMember("entity_type", entity_delta.entity_type, allocator);
-      e.AddMember("owner_id", entity_delta.owner_id, allocator);
-      e.AddMember("x", entity_delta.x, allocator);
-      e.AddMember("y", entity_delta.y, allocator);
-      e.AddMember("health", entity_delta.health, allocator);
-      e.AddMember("max_health", entity_delta.max_health, allocator);
-
-      if (entity_delta.unit_type >= 0) {
-        e.AddMember("unit_type", entity_delta.unit_type, allocator);
-        e.AddMember("unit_state", entity_delta.unit_state, allocator);
-        e.AddMember("speed", entity_delta.speed, allocator);
-        e.AddMember("current_command_id", entity_delta.current_command_id, allocator);
-      }
-
-      if (entity_delta.building_type >= 0) {
-        e.AddMember("building_type", entity_delta.building_type, allocator);
-        e.AddMember("width", entity_delta.width, allocator);
-        e.AddMember("height", entity_delta.height, allocator);
-        e.AddMember("complete", entity_delta.complete, allocator);
-      }
-
-      if (entity_delta.delta_type == EntityDeltaType::Modified) {
-        e.AddMember("position_changed", entity_delta.position_changed, allocator);
-        e.AddMember("health_changed", entity_delta.health_changed, allocator);
-        e.AddMember("state_changed", entity_delta.state_changed, allocator);
-        e.AddMember("owner_changed", entity_delta.owner_changed, allocator);
-      }
-    }
-
-    entity_deltas.PushBack(e, allocator);
+    addEntityDeltaJson(entity_deltas, entity_delta, entity_delta.delta_type, allocator);
   }
   doc.AddMember("entity_deltas", entity_deltas, allocator);
 
@@ -611,6 +684,235 @@ std::string Protocol::serializeDeltaState(const DeltaState& delta, int player_id
   summary.AddMember("players_modified", delta.players_modified, allocator);
   summary.AddMember("cells_changed", delta.cells_changed, allocator);
   summary.AddMember("fog_changes", delta.fog_changes, allocator);
+  doc.AddMember("summary", summary, allocator);
+
+  StringBuffer buffer;
+  Writer<StringBuffer> writer(buffer);
+  doc.Accept(writer);
+  return buffer.GetString();
+}
+
+std::string Protocol::serializeDeltaState(const DeltaState& delta,
+                                          const GameState& previous_state,
+                                          const GameState& current_state,
+                                          int player_id) {
+  Document doc;
+  doc.SetObject();
+  auto& allocator = doc.GetAllocator();
+
+  doc.AddMember("type", "delta", allocator);
+  doc.AddMember("tick", delta.getTick(), allocator);
+  doc.AddMember("is_full_snapshot", false, allocator);
+
+  Value entity_deltas(kArrayType);
+  std::unordered_set<uint64_t> handled_entity_ids;
+  int entities_added = 0;
+  int entities_modified = 0;
+  int entities_removed = 0;
+  for (const auto& entity_delta : delta.getEntityDeltas()) {
+    handled_entity_ids.insert(entity_delta.id);
+    const Entity* previous_entity = findEntityById(previous_state, entity_delta.id);
+    const Entity* current_entity = findEntityById(current_state, entity_delta.id);
+
+    const bool was_visible = previous_entity && isEntityVisibleToPlayer(*previous_entity, previous_state, player_id);
+    const bool is_visible = current_entity && isEntityVisibleToPlayer(*current_entity, current_state, player_id);
+
+    if (entity_delta.delta_type == EntityDeltaType::Removed) {
+      if (was_visible) {
+        addEntityDeltaJson(entity_deltas, entity_delta, EntityDeltaType::Removed, allocator);
+        ++entities_removed;
+      }
+      continue;
+    }
+
+    if (!was_visible && is_visible) {
+      addEntityDeltaJson(entity_deltas, entity_delta, EntityDeltaType::Added, allocator);
+      ++entities_added;
+      continue;
+    }
+
+    if (was_visible && !is_visible) {
+      addEntityDeltaJson(entity_deltas, entity_delta, EntityDeltaType::Removed, allocator);
+      ++entities_removed;
+      continue;
+    }
+
+    if (is_visible) {
+      addEntityDeltaJson(entity_deltas, entity_delta, entity_delta.delta_type, allocator);
+      if (entity_delta.delta_type == EntityDeltaType::Added) {
+        ++entities_added;
+      } else {
+        ++entities_modified;
+      }
+    }
+  }
+
+  for (const auto& entity : current_state.getWorld().getEntities()) {
+    if (!entity || !entity->isAlive()) {
+      continue;
+    }
+    if (handled_entity_ids.find(entity->getId()) != handled_entity_ids.end()) {
+      continue;
+    }
+
+    const Entity* previous_entity = findEntityById(previous_state, entity->getId());
+    const bool was_visible = previous_entity && isEntityVisibleToPlayer(*previous_entity, previous_state, player_id);
+    const bool is_visible = isEntityVisibleToPlayer(*entity, current_state, player_id);
+
+    if (!was_visible && is_visible) {
+      EntityDelta synthetic_delta = makeEntityDeltaFromEntity(*entity);
+      addEntityDeltaJson(entity_deltas, synthetic_delta, EntityDeltaType::Added, allocator);
+      ++entities_added;
+      handled_entity_ids.insert(entity->getId());
+    }
+  }
+
+  for (const auto& entity : previous_state.getWorld().getEntities()) {
+    if (!entity) {
+      continue;
+    }
+    if (handled_entity_ids.find(entity->getId()) != handled_entity_ids.end()) {
+      continue;
+    }
+
+    const Entity* current_entity = findEntityById(current_state, entity->getId());
+    const bool was_visible = isEntityVisibleToPlayer(*entity, previous_state, player_id);
+    const bool is_visible = current_entity && isEntityVisibleToPlayer(*current_entity, current_state, player_id);
+
+    if (was_visible && !is_visible) {
+      EntityDelta synthetic_delta;
+      synthetic_delta.id = entity->getId();
+      addEntityDeltaJson(entity_deltas, synthetic_delta, EntityDeltaType::Removed, allocator);
+      ++entities_removed;
+    }
+  }
+  doc.AddMember("entity_deltas", entity_deltas, allocator);
+
+  Value player_deltas(kArrayType);
+  for (const auto& player_delta : delta.getPlayerDeltas()) {
+    std::vector<uint64_t> visible_added_ids;
+    std::vector<uint64_t> visible_removed_ids;
+
+    for (uint64_t id : player_delta.added_entity_ids) {
+      const Entity* current_entity = findEntityById(current_state, id);
+      if (current_entity && isEntityVisibleToPlayer(*current_entity, current_state, player_id)) {
+        visible_added_ids.push_back(id);
+      }
+    }
+
+    for (uint64_t id : player_delta.removed_entity_ids) {
+      const Entity* previous_entity = findEntityById(previous_state, id);
+      if (previous_entity && isEntityVisibleToPlayer(*previous_entity, previous_state, player_id)) {
+        visible_removed_ids.push_back(id);
+      }
+    }
+
+    if (!player_delta.resources_changed &&
+        !player_delta.status_changed &&
+        visible_added_ids.empty() &&
+        visible_removed_ids.empty()) {
+      continue;
+    }
+
+    Value p(kObjectType);
+    p.AddMember("id", player_delta.id, allocator);
+    p.AddMember("status", player_delta.status, allocator);
+    p.AddMember("resources_changed", player_delta.resources_changed, allocator);
+    p.AddMember("status_changed", player_delta.status_changed, allocator);
+
+    if (player_delta.resources_changed) {
+      p.AddMember("food", player_delta.food, allocator);
+      p.AddMember("stone", player_delta.stone, allocator);
+    }
+
+    Value added_ids(kArrayType);
+    for (uint64_t id : visible_added_ids) {
+      added_ids.PushBack(static_cast<uint64_t>(id), allocator);
+    }
+    p.AddMember("added_entity_ids", added_ids, allocator);
+
+    Value removed_ids(kArrayType);
+    for (uint64_t id : visible_removed_ids) {
+      removed_ids.PushBack(static_cast<uint64_t>(id), allocator);
+    }
+    p.AddMember("removed_entity_ids", removed_ids, allocator);
+
+    player_deltas.PushBack(p, allocator);
+  }
+  doc.AddMember("player_deltas", player_deltas, allocator);
+
+  Value cell_deltas(kArrayType);
+  Value fog_deltas(kArrayType);
+  std::unordered_set<uint64_t> emitted_visible_cells;
+  const auto& previous_map = previous_state.getWorld().getMap();
+  const auto& current_map = current_state.getWorld().getMap();
+  const int width = std::min(previous_map.getWidth(), current_map.getWidth());
+  const int height = std::min(previous_map.getHeight(), current_map.getHeight());
+  int cells_changed = 0;
+  int fog_changes = 0;
+
+  for (int y = 0; y < height; ++y) {
+    for (int x = 0; x < width; ++x) {
+      const FogVisibility previous_visibility =
+          player_id < 0 ? FogVisibility::Visible : previous_map.getCell(x, y).getVisibility(player_id);
+      const FogVisibility current_visibility =
+          player_id < 0 ? FogVisibility::Visible : current_map.getCell(x, y).getVisibility(player_id);
+
+      if (previous_visibility != current_visibility) {
+        Value f(kObjectType);
+        f.AddMember("x", x, allocator);
+        f.AddMember("y", y, allocator);
+        f.AddMember("visibility", static_cast<int>(current_visibility), allocator);
+        fog_deltas.PushBack(f, allocator);
+        ++fog_changes;
+      }
+
+      if (current_visibility == FogVisibility::Visible &&
+          previous_visibility != FogVisibility::Visible) {
+        addVisibleCellDeltaJson(cell_deltas, x, y, current_map.getCell(x, y), allocator);
+        emitted_visible_cells.insert((static_cast<uint64_t>(y) << 32U) | static_cast<uint32_t>(x));
+        ++cells_changed;
+      }
+    }
+  }
+
+  for (const auto& cell_delta : delta.getCellDeltas()) {
+    if (player_id >= 0) {
+      if (!current_map.isValidPosition(cell_delta.x, cell_delta.y)) {
+        continue;
+      }
+      if (current_map.getCell(cell_delta.x, cell_delta.y).getVisibility(player_id) != FogVisibility::Visible) {
+        continue;
+      }
+    }
+
+    const uint64_t key =
+        (static_cast<uint64_t>(cell_delta.y) << 32U) | static_cast<uint32_t>(cell_delta.x);
+    if (emitted_visible_cells.find(key) != emitted_visible_cells.end()) {
+      continue;
+    }
+
+    if (!current_map.isValidPosition(cell_delta.x, cell_delta.y)) {
+      continue;
+    }
+
+    addVisibleCellDeltaJson(cell_deltas,
+                            cell_delta.x,
+                            cell_delta.y,
+                            current_map.getCell(cell_delta.x, cell_delta.y),
+                            allocator);
+    ++cells_changed;
+  }
+  doc.AddMember("cell_deltas", cell_deltas, allocator);
+  doc.AddMember("fog_deltas", fog_deltas, allocator);
+
+  Value summary(kObjectType);
+  summary.AddMember("entities_added", entities_added, allocator);
+  summary.AddMember("entities_modified", entities_modified, allocator);
+  summary.AddMember("entities_removed", entities_removed, allocator);
+  summary.AddMember("players_modified", delta.players_modified, allocator);
+  summary.AddMember("cells_changed", cells_changed, allocator);
+  summary.AddMember("fog_changes", fog_changes, allocator);
   doc.AddMember("summary", summary, allocator);
 
   StringBuffer buffer;

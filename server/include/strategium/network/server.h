@@ -27,7 +27,10 @@ public:
   Session* getSession(int player_id);
 
   void broadcastState(const GameState& state, int room_id);
-  void broadcastDelta(const DeltaState& delta, int room_id);
+  void broadcastDelta(const DeltaState& delta,
+                      const GameState& previous_state,
+                      const GameState& current_state,
+                      int room_id);
   void broadcastToRoom(const std::string& data, int room_id);
   void configureRoomCallbacks(int room_id);
   bool startRoomIfReady(int room_id);

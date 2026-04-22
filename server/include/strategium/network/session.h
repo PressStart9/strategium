@@ -30,7 +30,9 @@ public:
   int getRoomId() const { return room_id_; }
 
   void sendGameState(const GameState& state);
-  void sendDeltaState(const DeltaState& delta);
+  void sendDeltaState(const DeltaState& delta,
+                      const GameState& previous_state,
+                      const GameState& current_state);
 
 private:
   void doRead();
