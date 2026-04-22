@@ -21,7 +21,7 @@ bool GatherCommand::execute() {
 
   const auto& cell = map.getCell(target_x_, target_y_);
   const auto* resource = cell.getResourceNode();
-  if (!resource || resource->type != ResourceType::Stone || !cell.hasResource()) return false;
+  if (!resource || !cell.hasResource()) return false;
 
   Pathfinding pathfinding;
   std::vector<std::pair<int, int>> path;
@@ -61,7 +61,8 @@ bool GatherCommand::execute() {
 
   worker->setPath(path);
   worker->setTarget(target_x_, target_y_);
-  worker->setState(UnitState::Working);
+  worker->setResourceTarget(target_x_, target_y_);
+  worker->setState(UnitState::Moving);
   worker->setCurrentCommandId(static_cast<int>(id_));
 
   return true;

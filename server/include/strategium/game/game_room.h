@@ -16,7 +16,7 @@ namespace strategium {
 
 class GameRoom {
 public:
-  static constexpr int kDefaultTickRate = 20;
+  static constexpr int kDefaultTickRate = 2;
 
   using StateCallback = std::function<void(const GameState&)>;
   using DeltaCallback = std::function<void(const DeltaState&)>;
@@ -26,7 +26,7 @@ public:
 
   int getId() const { return id_; }
   int getMaxPlayers() const { return max_players_; }
-  int getPlayerCount() const { return static_cast<int>(state_.getPlayers().size()); }
+  int getPlayerCount() const;
   bool isFull() const { return getPlayerCount() >= max_players_; }
   bool isRunning() const { return is_running_.load(std::memory_order_acquire); }
   bool isFinished() const { return is_finished_.load(std::memory_order_acquire); }
@@ -49,6 +49,8 @@ public:
   void setEnableDeltas(bool enable) { enable_deltas_ = enable; }
 
 private:
+  void initializeMatchStateLocked();
+  void resetToLobbyLocked();
   void processCommands();
   void checkVictoryCondition();
   void gameLoop();
@@ -71,7 +73,10 @@ private:
   std::atomic<bool> enable_deltas_{true};
   StateCallback state_callback_;
   DeltaCallback delta_callback_;
-  int first_tick_ = true;
+  bool first_tick_ = true;
+  bool match_initialized_ = false;
+  std::chrono::steady_clock::time_point diagnostics_last_report_ = std::chrono::steady_clock::now();
+  int diagnostics_ticks_since_report_ = 0;
 };
 
 }  // namespace strategium

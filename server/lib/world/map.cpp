@@ -105,7 +105,31 @@ void Map::generate(int width, int height, bool with_resources) {
   }
 
   if (with_resources) {
-    int stone_deposits = (width_ * height_) / 20;
+    int wall_clusters = (width_ * height_) / 90;
+    for (int i = 0; i < wall_clusters; ++i) {
+      const int start_x = std::rand() % width_;
+      const int start_y = std::rand() % height_;
+      const bool horizontal = (std::rand() % 2) == 0;
+      const int length = 2 + (std::rand() % 4);
+
+      for (int step = 0; step < length; ++step) {
+        const int x = start_x + (horizontal ? step : 0);
+        const int y = start_y + (horizontal ? 0 : step);
+        if (!isValidPosition(x, y)) {
+          break;
+        }
+
+        Cell& cell = getCell(x, y);
+        if (cell.getType() != CellType::Surface || cell.hasObject() || cell.hasResource()) {
+          continue;
+        }
+        cell.setType(CellType::Wall);
+        cell.setPassable(false);
+        cell.setDurability(100);
+      }
+    }
+
+    int stone_deposits = (width_ * height_) / 28;
     for (int i = 0; i < stone_deposits; ++i) {
       int x = std::rand() % width_;
       int y = std::rand() % height_;
@@ -118,6 +142,20 @@ void Map::generate(int width, int height, bool with_resources) {
         ResourceNode node;
         node.type = ResourceType::Stone;
         node.amount = 50 + (std::rand() % 100);
+        cell.setResourceNode(node);
+      }
+    }
+
+    int food_deposits = (width_ * height_) / 34;
+    for (int i = 0; i < food_deposits; ++i) {
+      int x = std::rand() % width_;
+      int y = std::rand() % height_;
+
+      Cell& cell = getCell(x, y);
+      if (cell.getType() == CellType::Surface && !cell.hasObject() && !cell.hasResource()) {
+        ResourceNode node;
+        node.type = ResourceType::Food;
+        node.amount = 40 + (std::rand() % 80);
         cell.setResourceNode(node);
       }
     }

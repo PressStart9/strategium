@@ -15,20 +15,29 @@ bool MoveCommand::execute() {
 
   auto* unit = dynamic_cast<Unit*>(game_state_->getWorld().getEntity(unit_id_));
   if (!unit || unit->getOwnerId() != player_id_) return false;
+  if (auto* worker = dynamic_cast<Worker*>(unit)) {
+    worker->clearResourceTarget();
+  }
+
+  auto& world = game_state_->getWorld();
+  auto [resolved_x, resolved_y] = world.findNearestFreeCell(target_x_, target_y_, 8, unit->getId());
+  if (resolved_x < 0 || resolved_y < 0) {
+    return false;
+  }
 
   Pathfinding pathfinding;
   auto path = pathfinding.findPath(
-      game_state_->getWorld().getMap(),
+      world.getMap(),
       unit->getX(), unit->getY(),
-      target_x_, target_y_,
+      resolved_x, resolved_y,
       true);
 
-  if (path.empty() && (target_x_ != unit->getX() || target_y_ != unit->getY())) {
+  if (path.empty() && (resolved_x != unit->getX() || resolved_y != unit->getY())) {
     return false;
   }
 
   unit->setPath(path);
-  unit->setTarget(target_x_, target_y_);
+  unit->setTarget(resolved_x, resolved_y);
   unit->setState(UnitState::Moving);
   unit->setCurrentCommandId(static_cast<int>(id_));
 

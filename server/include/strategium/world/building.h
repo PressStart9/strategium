@@ -42,7 +42,7 @@ public:
   void update(int tick) override;
 
 private:
-  int production_cooldown_ = 10;
+  int production_cooldown_ = 0;
   int ticks_since_last_production_ = 0;
 };
 
@@ -80,7 +80,7 @@ public:
   void update(int tick) override;
 
 private:
-  int production_cooldown_ = 15;
+  int production_cooldown_ = 0;
   int ticks_since_last_production_ = 0;
 };
 

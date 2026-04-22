@@ -53,9 +53,13 @@ public:
   int getCarriedFood() const { return carried_food_; }
   int getCarriedStone() const { return carried_stone_; }
   int getCarryCapacity() const { return carry_capacity_; }
+  int getResourceTargetX() const { return resource_target_x_; }
+  int getResourceTargetY() const { return resource_target_y_; }
 
   void setCarriedFood(int amount) { carried_food_ = amount; }
   void setCarriedStone(int amount) { carried_stone_ = amount; }
+  void setResourceTarget(int x, int y) { resource_target_x_ = x; resource_target_y_ = y; }
+  void clearResourceTarget() { resource_target_x_ = -1; resource_target_y_ = -1; }
   void addCarriedFood(int amount);
   void addCarriedStone(int amount);
   void clearCarried();
@@ -67,6 +71,8 @@ private:
   int carried_food_ = 0;
   int carried_stone_ = 0;
   int carry_capacity_ = 10;
+  int resource_target_x_ = -1;
+  int resource_target_y_ = -1;
 };
 
 class Warrior : public Unit {

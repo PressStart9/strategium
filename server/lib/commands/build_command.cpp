@@ -16,6 +16,7 @@ bool BuildCommand::execute() {
 
   auto* builder = dynamic_cast<Worker*>(game_state_->getWorld().getEntity(builder_id_));
   if (!builder || builder->getOwnerId() != player_id_) return false;
+  builder->clearResourceTarget();
 
   auto& map = game_state_->getWorld().getMap();
   if (!map.isValidPosition(build_x_, build_y_)) return false;
@@ -47,15 +48,7 @@ bool BuildCommand::execute() {
 
   if (!player->getResources().canAfford(food_cost, stone_cost)) return false;
 
-  for (int dy = 0; dy < height; ++dy) {
-    for (int dx = 0; dx < width; ++dx) {
-      int x = build_x_ + dx;
-      int y = build_y_ + dy;
-      if (!map.isValidPosition(x, y) || !map.getCell(x, y).isPassable() || map.getCell(x, y).hasObject()) {
-        return false;
-      }
-    }
-  }
+  if (!game_state_->getWorld().isBuildingAreaFree(build_x_, build_y_, width, height)) return false;
 
   player->spendResources(food_cost, stone_cost);
 
@@ -81,7 +74,9 @@ bool BuildCommand::execute() {
   building->setPosition(build_x_, build_y_);
   building->setBuildingType(building_type_);
   building->setDimensions(width, height);
-  building->setComplete(false);
+  // There is no incremental construction system yet, so complete the
+  // building immediately to keep the mechanic usable.
+  building->setComplete(true);
 
   game_state_->getWorld().addEntity(building);
   player->addEntityId(building->getId());

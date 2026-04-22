@@ -7,9 +7,6 @@ namespace strategium {
 
 void Unit::update(int tick) {
   (void)tick;
-  if (state_ == UnitState::Moving && !path_.empty()) {
-    moveToNextPathCell();
-  }
 }
 
 bool Unit::hasReachedTarget() const {
@@ -22,9 +19,6 @@ void Unit::moveToNextPathCell() {
     path_.erase(path_.begin());
     x_ = next.first;
     y_ = next.second;
-    if (path_.empty() && hasReachedTarget()) {
-      state_ = UnitState::Idle;
-    }
   }
 }
 
@@ -39,11 +33,7 @@ Worker::Worker() {
 
 void Worker::update(int tick) {
   Unit::update(tick);
-  
-  if (state_ == UnitState::Working && hasReachedTarget()) {
-    clearTarget();
-    setState(UnitState::Idle);
-  }
+  (void)tick;
 }
 
 bool Worker::canCarryMore() const {

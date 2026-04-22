@@ -9,15 +9,35 @@
 #include "strategium/commands/cancel_command.h"
 #include "strategium/commands/gather_command.h"
 #include "strategium/commands/dig_command.h"
+
 #include <boost/bind.hpp>
 #include <rapidjson/document.h>
-#include <rapidjson/writer.h>
 #include <rapidjson/stringbuffer.h>
+#include <rapidjson/writer.h>
+
+#include <algorithm>
+#include <cctype>
+#include <iostream>
 #include <sstream>
 
 namespace strategium {
 
 using namespace rapidjson;
+
+namespace {
+
+std::string normalizePlayerName(std::string value)
+{
+  value.erase(std::remove_if(value.begin(), value.end(), [](unsigned char ch) {
+    return std::isspace(ch) != 0;
+  }), value.end());
+  std::transform(value.begin(), value.end(), value.begin(), [](unsigned char ch) {
+    return static_cast<char>(std::tolower(ch));
+  });
+  return value;
+}
+
+}  // namespace
 
 Session::Session(boost::asio::ip::tcp::socket socket, Server& server)
     : socket_(std::move(socket)), server_(server) {}
@@ -27,10 +47,9 @@ void Session::start() {
 }
 
 void Session::stop() {
-  if (stopped_) {
+  if (stopped_.exchange(true, std::memory_order_acq_rel)) {
     return;
   }
-  stopped_ = true;
 
   boost::system::error_code ec;
   socket_.shutdown(boost::asio::ip::tcp::socket::shutdown_both, ec);
@@ -38,17 +57,21 @@ void Session::stop() {
 }
 
 void Session::send(const std::string& data) {
-  if (stopped_) {
-    return;
-  }
-  
-  // Добавляем в очередь записи
-  bool write_idle = write_queue_.empty();
-  write_queue_.push_back(data + "\n");  // Добавляем разделитель
-  
-  if (write_idle) {
-    doWrite();
-  }
+  auto self = shared_from_this();
+  boost::asio::post(
+      socket_.get_executor(),
+      [this, self, payload = data + "\n"]() mutable {
+        if (stopped_.load(std::memory_order_acquire)) {
+          return;
+        }
+
+        const bool write_idle = write_queue_.empty();
+        write_queue_.push_back(std::move(payload));
+
+        if (write_idle && !write_in_progress_) {
+          doWrite();
+        }
+      });
 }
 
 void Session::checkMessageSize(size_t additional_bytes) {
@@ -61,41 +84,33 @@ void Session::checkMessageSize(size_t additional_bytes) {
 
 void Session::doRead() {
   auto self = shared_from_this();
-  
-  // Проверяем размер перед чтением
+
   if (read_buffer_.size() > max_message_size) {
     sendError("Message too large");
     stop();
     return;
   }
-  
-  // Читаем до разделителя '\n'
+
   boost::asio::async_read_until(
       socket_,
       read_buffer_,
       "\n",
-      [this, self](boost::system::error_code ec, std::size_t bytes_transferred) {
-        if (!ec && !stopped_) {
-          // Извлекаем сообщение из буфера
+      [this, self](boost::system::error_code ec, std::size_t /*bytes_transferred*/) {
+        if (!ec && !stopped_.load(std::memory_order_acquire)) {
           std::istream istream(&read_buffer_);
           std::string message;
           std::getline(istream, message);
-          
-          // Удаляем возможный '\r' (для Windows/CR-LF)
+
           if (!message.empty() && message.back() == '\r') {
             message.pop_back();
           }
-          
-          // Обрабатываем сообщение
+
           if (!message.empty()) {
             handleMessage(message);
           }
-          
-          // Продолжаем чтение следующего сообщения
+
           doRead();
-          
         } else if (ec) {
-          // Ошибка (клиент отключился или таймаут)
           server_.removeSession(player_id_);
         }
       });
@@ -103,30 +118,27 @@ void Session::doRead() {
 
 void Session::doWrite() {
   auto self = shared_from_this();
-  
+
   if (write_queue_.empty()) {
     write_in_progress_ = false;
     return;
   }
-  
+
   write_in_progress_ = true;
-  
+
   boost::asio::async_write(
       socket_,
       boost::asio::buffer(write_queue_.front()),
       [this, self](boost::system::error_code ec, std::size_t /*length*/) {
-        if (!ec && !stopped_) {
-          // Удаляем отправленное сообщение
+        if (!ec && !stopped_.load(std::memory_order_acquire)) {
           write_queue_.pop_front();
-          
-          // Отправляем следующее если есть
+
           if (!write_queue_.empty()) {
             doWrite();
           } else {
             write_in_progress_ = false;
           }
         } else {
-          // Ошибка отправки
           stop();
           server_.removeSession(player_id_);
         }
@@ -153,6 +165,8 @@ void Session::handleMessage(const std::string& data) {
     handleRegister(doc);
   } else if (type == "command") {
     handleCommand(doc);
+  } else if (type == "start_game") {
+    handleStartGame(doc);
   } else {
     sendError("Unknown message type: " + type);
   }
@@ -165,16 +179,33 @@ void Session::handleRegister(const Document& doc) {
   }
 
   std::string name = doc["name"].GetString();
+  if (name.empty()) {
+    sendError("Player name cannot be empty");
+    return;
+  }
   int room_id = 1;
 
   if (doc.HasMember("room_id") && doc["room_id"].IsInt()) {
     room_id = doc["room_id"].GetInt();
   }
 
-  player_id_ = server_.generatePlayerId();
-  room_id_ = room_id;
+  if (room_id <= 0) {
+    room_id = 1;
+  }
 
-  GameRoom* room = GameManager::instance().getOrCreateRoom(room_id);
+  GameRoom* room = GameManager::instance().getRoom(room_id);
+  if (room) {
+    if (room->isRunning()) {
+      sendError("Requested room is already in progress");
+      return;
+    }
+    if (room->isFull()) {
+      sendError("Requested room is full");
+      return;
+    }
+  }
+
+  room = GameManager::instance().getOrCreateRoom(room_id);
   if (!room) {
     sendError("Failed to create or join room");
     return;
@@ -183,10 +214,35 @@ void Session::handleRegister(const Document& doc) {
   room_id_ = room->getId();
   game_room_ = room;
 
-  Player player(player_id_, name, 0xFFFFFF);
-  room->addPlayer(player);
+  const std::string normalized_name = normalizePlayerName(name);
+  Player* reconnecting_player = nullptr;
+  for (const auto& existing_player : room->getState().getPlayers()) {
+    if (normalizePlayerName(existing_player.getName()) != normalized_name) {
+      continue;
+    }
+
+    if (existing_player.getStatus() == PlayerStatus::Disconnected) {
+      reconnecting_player = room->getState().getPlayer(existing_player.getId());
+      break;
+    } else {
+      sendError("Another player in this room already uses that name");
+      return;
+    }
+  }
+
+  if (reconnecting_player) {
+    player_id_ = reconnecting_player->getId();
+    reconnecting_player->setStatus(PlayerStatus::Active);
+    std::cout << "[server] player '" << name << "' rejoined room " << room_id_
+              << " as existing slot " << player_id_ << "\n";
+  } else {
+    player_id_ = server_.generatePlayerId();
+    Player player(player_id_, name, 0xFFFFFF);
+    room->addPlayer(player);
+  }
 
   server_.addSession(shared_from_this());
+  server_.configureRoomCallbacks(room_id_);
 
   Document response;
   response.SetObject();
@@ -201,19 +257,44 @@ void Session::handleRegister(const Document& doc) {
   Writer<StringBuffer> writer(buffer);
   response.Accept(writer);
   send(buffer.GetString());
+  sendRoomJoined(room_id_);
 
-  if (room->getPlayerCount() >= 2 && !room->isRunning()) {
-    room->setEnableDeltas(true);
-    room->setDeltaCallback([this](const DeltaState& delta) {
-      sendDeltaState(delta);
-    });
-    room->start();
+  if (room->isRunning()) {
+    sendGameState(room->getState());
+  } else {
+    send(Protocol::createResponse("waiting_for_players", "waiting_for_more_players"));
+  }
+}
+
+void Session::handleStartGame(const Document& /*doc*/) {
+  if (!game_room_) {
+    sendError("Not in a game room. Please register first.");
+    return;
+  }
+
+  if (game_room_->isRunning()) {
+    sendError("Game is already running.");
+    return;
+  }
+
+  if (game_room_->getState().getActivePlayerCount() < 2) {
+    sendError("Not enough players to start the game.");
+    return;
+  }
+
+  if (!server_.requestRoomStart(room_id_, player_id_)) {
+    sendError("Unable to start the room right now.");
   }
 }
 
 void Session::handleCommand(const Document& doc) {
   if (!game_room_) {
     sendError("Not in a game room. Please register first.");
+    return;
+  }
+
+  if (!game_room_->isRunning()) {
+    sendError("Game has not started yet.");
     return;
   }
 
@@ -237,7 +318,6 @@ void Session::handleCommand(const Document& doc) {
 std::unique_ptr<Command> Session::parseCommand(const std::string& type, const Document& doc) {
   std::unique_ptr<Command> command;
 
-  // JIT compiler expirience says that some if/else is much faster than any data structure (O(1) container)
   if (type == "move") {
     auto move_cmd = std::make_unique<MoveCommand>();
     if (doc.HasMember("unit_id") && doc["unit_id"].IsUint64()) {
@@ -342,7 +422,7 @@ void Session::sendRoomJoined(int room_id) {
 }
 
 void Session::sendDeltaState(const DeltaState& delta) {
-  if (stopped_) {
+  if (stopped_.load(std::memory_order_acquire)) {
     return;
   }
 

@@ -15,6 +15,7 @@ bool DigCommand::execute() {
 
   auto* worker = dynamic_cast<Worker*>(game_state_->getWorld().getEntity(worker_id_));
   if (!worker || worker->getOwnerId() != player_id_) return false;
+  worker->clearResourceTarget();
 
   auto& map = game_state_->getWorld().getMap();
   if (!map.isValidPosition(target_x_, target_y_)) return false;
@@ -62,7 +63,7 @@ bool DigCommand::execute() {
 
   worker->setPath(path);
   worker->setTarget(target_x_, target_y_);
-  worker->setState(UnitState::Working);
+  worker->setState(UnitState::Moving);
   worker->setCurrentCommandId(static_cast<int>(id_));
 
   return true;

@@ -2,14 +2,27 @@
 #include "strategium/game/game_manager.h"
 #include "strategium/world/building.h"
 #include "strategium/world/unit.h"
+#include "strategium/world/cell.h"
 #include <thread>
 #include <chrono>
+#include <iostream>
 #include <unordered_map>
+#include <vector>
 
 namespace strategium {
 
 GameRoom::GameRoom(int id, int max_players)
     : id_(id), max_players_(max_players) {}
+
+int GameRoom::getPlayerCount() const {
+  int count = 0;
+  for (const auto& player : state_.getPlayers()) {
+    if (player.getStatus() != PlayerStatus::Disconnected) {
+      ++count;
+    }
+  }
+  return count;
+}
 
 void GameRoom::addPlayer(const Player& player) {
   std::lock_guard<std::mutex> lock(mutex_);
@@ -35,12 +48,26 @@ void GameRoom::start() {
     return;
   }
 
+  if (game_thread_.joinable()) {
+    game_thread_.join();
+  }
+
   is_running_.store(true, std::memory_order_release);
   is_finished_.store(false, std::memory_order_release);
 
   if (state_.getWorld().getMap().getWidth() == 0) {
     state_.getWorld().initialize(32, 32);
   }
+
+  initializeMatchStateLocked();
+  first_tick_ = true;
+  previous_state_ = GameState{};
+  diagnostics_last_report_ = std::chrono::steady_clock::now();
+  diagnostics_ticks_since_report_ = 0;
+
+  std::cout << "[room " << id_ << "] starting with "
+            << state_.getActivePlayerCount() << " active players at "
+            << tick_rate_ << " ticks/sec\n";
 
   if (!test_mode_.load(std::memory_order_relaxed)) {
     game_thread_ = std::thread(&GameRoom::gameLoop, this);
@@ -56,27 +83,168 @@ void GameRoom::stop() {
   }
 }
 
-void GameRoom::gameLoop() {
-  using namespace std::chrono;
-  using namespace std::this_thread;
+void GameRoom::resetToLobbyLocked() {
+  GameState next_state;
+  for (const auto& player : state_.getPlayers()) {
+    Player lobby_player(player.getId(), player.getName(), player.getColor());
+    if (player.getStatus() == PlayerStatus::Disconnected) {
+      lobby_player.setStatus(PlayerStatus::Disconnected);
+    } else {
+      lobby_player.setStatus(PlayerStatus::Active);
+    }
+    next_state.addPlayer(lobby_player);
+  }
 
-  const auto tick_duration = microseconds(1000000 / tick_rate_);
-  auto previous_time = steady_clock::now();
-  auto accumulator = microseconds(0);
+  state_ = std::move(next_state);
+  previous_state_ = GameState{};
+  match_initialized_ = false;
+  first_tick_ = true;
+  is_finished_.store(false, std::memory_order_release);
+}
 
-  while (is_running_.load(std::memory_order_acquire)) {
-    auto current_time = steady_clock::now();
-    auto frame_time = duration_cast<microseconds>(current_time - previous_time);
-    previous_time = current_time;
+void GameRoom::initializeMatchStateLocked() {
+  if (match_initialized_ || state_.getPlayers().empty()) {
+    return;
+  }
 
-    accumulator += frame_time;
+  auto& world = state_.getWorld();
+  auto& map = world.getMap();
+  const int map_width = map.getWidth();
+  const int map_height = map.getHeight();
 
-    while (accumulator >= tick_duration) {
-      tick();
-      accumulator -= tick_duration;
+  if (map_width < 8 || map_height < 8) {
+    return;
+  }
+
+  struct SpawnAnchor {
+    int x;
+    int y;
+  };
+
+  const std::vector<SpawnAnchor> anchors = {
+      {1, 1},
+      {map_width - 4, 1},
+      {1, map_height - 4},
+      {map_width - 4, map_height - 4}
+  };
+
+  int player_index = 0;
+  for (const auto& player_ref : state_.getPlayers()) {
+    if (player_ref.getStatus() == PlayerStatus::Disconnected) {
+      continue;
     }
 
-    yield();
+    if (player_index >= static_cast<int>(anchors.size())) {
+      break;
+    }
+
+    Player* player = state_.getPlayer(player_ref.getId());
+    if (!player) {
+      continue;
+    }
+
+    Resources resources;
+    resources.food = 200;
+    resources.stone = 200;
+    player->setResources(resources);
+    player->setStatus(PlayerStatus::Active);
+
+    const int hall_x = anchors[player_index].x;
+    const int hall_y = anchors[player_index].y;
+
+    // Ensure the spawn area is always usable, even if resource generation placed
+    // blocking cells near a player's base.
+    for (int y = hall_y - 1; y <= hall_y + 3; ++y) {
+      for (int x = hall_x - 1; x <= hall_x + 3; ++x) {
+        if (!map.isValidPosition(x, y)) {
+          continue;
+        }
+        auto& cell = map.getCell(x, y);
+        cell.setType(CellType::Surface);
+        cell.setPassable(true);
+        cell.setDurability(0);
+        cell.clearObject();
+        cell.clearResourceNode();
+      }
+    }
+
+    auto hall = std::make_shared<MainHall>();
+    hall->setOwnerId(player->getId());
+    hall->setPosition(hall_x, hall_y);
+    hall->setComplete(true);
+    world.addEntity(hall);
+    player->addEntityId(hall->getId());
+
+    for (int dy = 0; dy < hall->getBuildHeight(); ++dy) {
+      for (int dx = 0; dx < hall->getBuildWidth(); ++dx) {
+        auto& cell = map.getCell(hall_x + dx, hall_y + dy);
+        cell.setType(CellType::Building);
+        cell.setPassable(false);
+        cell.setDurability(0);
+        cell.setObjectId(hall->getId());
+        cell.clearResourceNode();
+      }
+    }
+
+    const std::vector<std::pair<int, int>> worker_positions = {
+        {hall_x - 1, hall_y + 1},
+        {hall_x + hall->getBuildWidth(), hall_y + 1},
+        {hall_x + 1, hall_y - 1},
+        {hall_x + 1, hall_y + hall->getBuildHeight()}
+    };
+
+    int workers_spawned = 0;
+    for (const auto& [worker_x, worker_y] : worker_positions) {
+      if (!map.isValidPosition(worker_x, worker_y)) {
+        continue;
+      }
+
+      auto& spawn_cell = map.getCell(worker_x, worker_y);
+      spawn_cell.setType(CellType::Surface);
+      spawn_cell.setPassable(true);
+      spawn_cell.clearObject();
+      spawn_cell.setDurability(0);
+      spawn_cell.clearResourceNode();
+
+      auto worker = std::make_shared<Worker>();
+      worker->setOwnerId(player->getId());
+      worker->setPosition(worker_x, worker_y);
+      world.addEntity(worker);
+      player->addEntityId(worker->getId());
+
+      ++workers_spawned;
+      if (workers_spawned >= 2) {
+        break;
+      }
+    }
+
+    ++player_index;
+  }
+
+  world.updateFogOfWar();
+  match_initialized_ = true;
+}
+
+void GameRoom::gameLoop() {
+  using namespace std::chrono;
+
+  const auto tick_duration = microseconds(1000000 / tick_rate_);
+  auto next_tick_at = steady_clock::now() + tick_duration;
+
+  while (is_running_.load(std::memory_order_acquire)) {
+    const auto now = steady_clock::now();
+    if (now < next_tick_at) {
+      std::this_thread::sleep_until(next_tick_at);
+    } else {
+      const auto late_by = duration_cast<milliseconds>(now - next_tick_at).count();
+      if (late_by >= 100) {
+        std::cout << "[room " << id_ << "] game loop behind schedule by "
+                  << late_by << " ms\n";
+      }
+    }
+
+    tick();
+    next_tick_at += tick_duration;
   }
 }
 
@@ -85,15 +253,20 @@ void GameRoom::tick() {
     return;
   }
 
+  using namespace std::chrono;
+  const auto tick_started_at = steady_clock::now();
   DeltaState delta;
   bool has_state_callback = false;
   bool has_delta_callback = false;
+  int queued_commands = 0;
+  bool room_finished = false;
 
   {
     std::lock_guard<std::mutex> lock(mutex_);
 
     has_state_callback = static_cast<bool>(state_callback_);
     has_delta_callback = static_cast<bool>(delta_callback_);
+    queued_commands = static_cast<int>(command_queue_.size());
 
     if (enable_deltas_.load(std::memory_order_relaxed) && !first_tick_) {
       previous_state_ = state_;
@@ -106,6 +279,7 @@ void GameRoom::tick() {
     state_.getWorld().update(current_tick);
     state_.getWorld().updateResources(state_);
     checkVictoryCondition();
+    room_finished = is_finished_.load(std::memory_order_acquire);
 
     if (enable_deltas_.load(std::memory_order_relaxed)) {
       if (!first_tick_) {
@@ -129,6 +303,41 @@ void GameRoom::tick() {
   if (has_delta_callback && delta_callback_ && !delta.isEmpty()) {
     delta_callback_(delta);
   }
+
+  if (room_finished) {
+    {
+      std::lock_guard<std::mutex> lock(mutex_);
+      resetToLobbyLocked();
+    }
+
+    if (has_state_callback && state_callback_) {
+      state_callback_(state_);
+    }
+  }
+
+  const auto tick_elapsed = duration_cast<milliseconds>(steady_clock::now() - tick_started_at);
+  ++diagnostics_ticks_since_report_;
+
+  if (tick_elapsed.count() >= 25) {
+    std::cout << "[room " << id_ << "] slow tick "
+              << tick_elapsed.count() << " ms"
+              << ", queued_commands=" << queued_commands
+              << ", tick=" << state_.getTick() << "\n";
+  }
+
+  const auto now = steady_clock::now();
+  const auto report_elapsed = duration_cast<milliseconds>(now - diagnostics_last_report_);
+  if (report_elapsed.count() >= 1000) {
+    const double seconds = report_elapsed.count() / 1000.0;
+    const double actual_tps = seconds > 0.0 ? diagnostics_ticks_since_report_ / seconds : 0.0;
+    std::cout << "[room " << id_ << "] actual_tps=" << actual_tps
+              << ", queued_commands=" << queued_commands
+              << ", entities=" << state_.getWorld().getEntities().size()
+              << ", players=" << state_.getPlayers().size()
+              << ", tick=" << state_.getTick() << "\n";
+    diagnostics_last_report_ = now;
+    diagnostics_ticks_since_report_ = 0;
+  }
 }
 
 void GameRoom::processCommands() {
@@ -144,7 +353,9 @@ void GameRoom::processCommands() {
 }
 
 void GameRoom::checkVictoryCondition() {
-  if (getPlayerCount() == 0) {
+  const int total_players = static_cast<int>(state_.getPlayers().size());
+
+  if (total_players == 0) {
     is_finished_.store(true, std::memory_order_release);
     is_running_.store(false, std::memory_order_release);
     if (state_callback_) {
@@ -177,7 +388,7 @@ void GameRoom::checkVictoryCondition() {
 
   if (!any_main_halls) {
     int active_count = state_.getActivePlayerCount();
-    if (active_count <= 1 && getPlayerCount() > 1) {
+    if (active_count <= 1 && total_players > 1) {
       is_finished_.store(true, std::memory_order_release);
       is_running_.store(false, std::memory_order_release);
     }
@@ -218,7 +429,7 @@ void GameRoom::checkVictoryCondition() {
     }
   }
 
-  if (active_count <= 1 && getPlayerCount() > 1) {
+  if (active_count <= 1 && total_players > 1) {
     is_finished_.store(true, std::memory_order_release);
     is_running_.store(false, std::memory_order_release);
   }

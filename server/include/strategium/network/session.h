@@ -1,6 +1,7 @@
 #pragma once
 
 #include <boost/asio.hpp>
+#include <atomic>
 #include <memory>
 #include <string>
 #include <rapidjson/document.h>
@@ -38,6 +39,7 @@ private:
 
   void handleRegister(const rapidjson::Document& doc);
   void handleCommand(const rapidjson::Document& doc);
+  void handleStartGame(const rapidjson::Document& doc);
   std::unique_ptr<Command> parseCommand(const std::string& type, const rapidjson::Document& doc);
   void sendError(const std::string& message);
   void sendCommandAck();
@@ -48,7 +50,7 @@ private:
   GameRoom* game_room_ = nullptr;
   int room_id_ = -1;
   int player_id_ = -1;
-  bool stopped_ = false;
+  std::atomic<bool> stopped_{false};
   bool use_deltas_ = true;
   ClientStateCache state_cache_;
   

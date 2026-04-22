@@ -13,6 +13,7 @@ MainHall::MainHall() {
   max_health_ = 500;
   build_width_ = 3;
   build_height_ = 3;
+  ticks_since_last_production_ = production_cooldown_;
 }
 
 bool MainHall::canProduce() const {
@@ -59,6 +60,7 @@ Barracks::Barracks() {
   max_health_ = 400;
   build_width_ = 2;
   build_height_ = 2;
+  ticks_since_last_production_ = production_cooldown_;
 }
 
 bool Barracks::canProduce() const {

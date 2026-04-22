@@ -6,6 +6,15 @@
 
 namespace strategium {
 
+namespace {
+
+std::pair<int, int> findSpawnCell(const World& world, const Building& building)
+{
+  return world.findNearestFreeCellAroundBuilding(building, 8);
+}
+
+}  // namespace
+
 bool ProduceCommand::validate() const {
   return building_id_ != 0 && unit_type_ != UnitType::None;
 }
@@ -15,6 +24,7 @@ bool ProduceCommand::execute() {
 
   auto* building = dynamic_cast<Building*>(game_state_->getWorld().getEntity(building_id_));
   if (!building || building->getOwnerId() != player_id_) return false;
+  if (!building->isComplete()) return false;
 
   Player* player = game_state_->getPlayer(player_id_);
   if (!player) return false;
@@ -33,23 +43,19 @@ bool ProduceCommand::execute() {
       return false;
   }
 
-  if (!player->getResources().canAfford(food_cost, stone_cost)) return false;
-
   bool can_produce = false;
   auto* main_hall = dynamic_cast<MainHall*>(building);
   auto* barracks = dynamic_cast<Barracks*>(building);
 
   if (main_hall) {
-    can_produce = main_hall->canProduce();
+    can_produce = (unit_type_ == UnitType::Worker) && main_hall->canProduce();
   } else if (barracks) {
-    can_produce = barracks->canProduce();
+    can_produce = (unit_type_ == UnitType::Warrior) && barracks->canProduce();
   } else {
     return false;
   }
 
   if (!can_produce) return false;
-
-  player->spendResources(food_cost, stone_cost);
 
   std::shared_ptr<Unit> unit;
   if (unit_type_ == UnitType::Worker) {
@@ -58,8 +64,11 @@ bool ProduceCommand::execute() {
     unit = std::make_shared<Warrior>();
   }
 
-  int spawn_x = building->getX() + building->getBuildWidth() / 2;
-  int spawn_y = building->getY() + building->getBuildHeight() / 2;
+  const auto [spawn_x, spawn_y] = findSpawnCell(game_state_->getWorld(), *building);
+  if (spawn_x < 0 || spawn_y < 0) return false;
+  if (!player->getResources().canAfford(food_cost, stone_cost)) return false;
+
+  player->spendResources(food_cost, stone_cost);
 
   unit->setOwnerId(player_id_);
   unit->setPosition(spawn_x, spawn_y);

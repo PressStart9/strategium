@@ -10,6 +10,41 @@ namespace strategium {
 
 using namespace rapidjson;
 
+namespace {
+
+bool isEntityVisibleToPlayer(const Entity& entity, const GameState& state, int player_id) {
+  if (player_id < 0) {
+    return true;
+  }
+
+  if (entity.getOwnerId() == player_id) {
+    return true;
+  }
+
+  const auto& map = state.getWorld().getMap();
+  const auto* building = dynamic_cast<const Building*>(&entity);
+
+  const int width = building ? building->getBuildWidth() : 1;
+  const int height = building ? building->getBuildHeight() : 1;
+
+  for (int dy = 0; dy < height; ++dy) {
+    for (int dx = 0; dx < width; ++dx) {
+      const int x = entity.getX() + dx;
+      const int y = entity.getY() + dy;
+      if (!map.isValidPosition(x, y)) {
+        continue;
+      }
+      if (map.getCell(x, y).getVisibility(player_id) == FogVisibility::Visible) {
+        return true;
+      }
+    }
+  }
+
+  return false;
+}
+
+}  // namespace
+
 std::string Protocol::serializeCommand(const Command& command) {
   Document doc;
   doc.SetObject();
@@ -93,16 +128,7 @@ std::string Protocol::serializeGameState(const GameState& state, int player_id) 
   Value entities(kArrayType);
   for (const auto& entity : world.getEntities()) {
     if (entity && entity->isAlive()) {
-      if (player_id >= 0 && entity->getOwnerId() != player_id) {
-        if (entity->getType() == EntityType::Unit) {
-          const auto* unit = dynamic_cast<const Unit*>(entity.get());
-          if (unit && unit->getUnitType() == UnitType::Warrior) {
-            addEntityToJson(entities, *entity, allocator);
-          }
-        } else if (entity->getType() == EntityType::Building) {
-          addEntityToJson(entities, *entity, allocator);
-        }
-      } else {
+      if (player_id < 0 || isEntityVisibleToPlayer(*entity, state, player_id)) {
         addEntityToJson(entities, *entity, allocator);
       }
     }
@@ -449,6 +475,20 @@ void Protocol::addMapToJson(rapidjson::Value& map_data, const Map& map, int play
       cell_data.AddMember("y", y, allocator);
       cell_data.AddMember("type", static_cast<int>(cell.getType()), allocator);
       cell_data.AddMember("passable", cell.isPassable(), allocator);
+
+      if (cell.getType() == CellType::Wall || cell.getType() == CellType::Stone) {
+        cell_data.AddMember("durability", cell.getDurability(), allocator);
+      }
+
+      if (cell.hasResource()) {
+        const auto* node = cell.getResourceNode();
+        if (node) {
+          Value resource(kObjectType);
+          resource.AddMember("type", static_cast<int>(node->type), allocator);
+          resource.AddMember("amount", node->amount, allocator);
+          cell_data.AddMember("resource", resource, allocator);
+        }
+      }
 
       cells.PushBack(cell_data, allocator);
     }
